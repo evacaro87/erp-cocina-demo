@@ -2,6 +2,7 @@ import streamlit as st
 import pandas as pd
 import os
 import re
+import io
 
 @st.cache_data
 def cargar_maestros():
@@ -10,13 +11,9 @@ def cargar_maestros():
     else:
         dc = pd.DataFrame([
             {
-                "Centros": f"Centro {i:02d}",
-                "Poblacion": "Barcelona",
-                "tipo": "Colegio",
-                "Envases": "Barqueta G/L 60",
-                "tipo de linea": "Fria" if i % 2 == 0 else "Caliente",
-                "Produccion": "Diario",
-                "Ruta": "Ruta BCN"
+                "Centros": f"Centro {i:02d}", "Poblacion": "Barcelona", "tipo": "Colegio",
+                "Envases": "Barqueta G/L 60", "tipo de linea": "Fria" if i % 2 == 0 else "Caliente",
+                "Produccion": "Diario", "Ruta": "Ruta BCN"
             }
             for i in range(1, 47)
         ])
@@ -27,8 +24,7 @@ def cargar_maestros():
     else:
         dp = pd.DataFrame([
             {
-                "ee_codplato": 2109717,
-                "ee_plato": "Patatas estofadas con verduras sin guisantes",
+                "ee_codplato": 2109717, "ee_plato": "Patatas estofadas con verduras sin guisantes",
                 "ee_peso": 303.5,
                 "ee_ingredientes": "Patata Fresca Cubo Grande 65.9% -- Tomate Salsa 9.88% -- Zanahoria Dado 6.59%",
                 "ee_alergias": "SULFITOS"
@@ -38,20 +34,63 @@ def cargar_maestros():
     dp = dp.dropna(subset=["ee_plato"]).drop_duplicates(subset=["ee_plato"])
     return dc, dp
 
+def _asignar_proveedor_por_defecto(nombre_ing: str) -> str:
+    n = nombre_ing.lower()
+    if any(x in n for x in ["pollo", "ternera", "cerdo", "lomo", "carne", "jamon", "pavo", "butifarra"]):
+        return "Cárnicas del Vallès"
+    if any(x in n for x in ["merluza", "bacalao", "atun", "pescado", "salmon", "rape", "calamar"]):
+        return "Pescados Mercabarna"
+    if any(x in n for x in ["tomate", "calabacin", "patata", "cebolla", "pimiento", "zanahoria", "verdura", "espinaca", "judia", "puerro", "ajo"]):
+        return "Hortalizas Frescas Gavà"
+    if any(x in n for x in ["leche", "queso", "nata", "yogur", "mantequilla", "huevo"]):
+        return "Lácteos del Prat"
+    return "Distribuciones Secos BCN"
+
+def _estimar_precio_y_merma(nombre_ing: str):
+    n = nombre_ing.lower()
+    if any(x in n for x in ["pollo", "ternera", "cerdo", "carne", "merluza", "salmon", "bacalao"]):
+        return 4.85, 8.0
+    if "aceite" in n:
+        return 2.15, 0.0
+    if any(x in n for x in ["patata", "verdura", "zanahoria", "calabacin", "cebolla", "puerro"]):
+        return 0.98, 12.0
+    if any(x in n for x in ["queso", "nata", "mantequilla"]):
+        return 5.10, 1.0
+    return 1.45, 2.0
+
 @st.cache_data
-def catalogo_proveedores_df():
-    return pd.DataFrame([
-        {"Producto": "Patata Fresca Cubo Grande", "Proveedor": "Hortalizas Frescas Gavà", "Formato_Compra": "Saco 25 kg (lavada)", "Precio_Kg_EUR": 0.88, "Merma_%": 12.0},
-        {"Producto": "Patata Fresca Cubo Grande", "Proveedor": "Mercabarna Hortofrutícola", "Formato_Compra": "Caja 15 kg (2 bolsas x 7,5 kg)", "Precio_Kg_EUR": 0.94, "Merma_%": 10.0},
-        {"Producto": "Contramuslo Pollo Deshuesado", "Proveedor": "Cárnicas del Vallès", "Formato_Compra": "Caja 10 kg (4 bolsas x 2,5 kg)", "Precio_Kg_EUR": 4.65, "Merma_%": 8.0},
-        {"Producto": "Contramuslo Pollo Deshuesado", "Proveedor": "Avícola Catalana", "Formato_Compra": "Bandeja industrial 12 kg", "Precio_Kg_EUR": 4.90, "Merma_%": 8.0},
-        {"Producto": "Tomate Salsa Natural", "Proveedor": "Distribuciones Secos BCN", "Formato_Compra": "Pack 6 latas x 5 kg (30 kg)", "Precio_Kg_EUR": 1.32, "Merma_%": 2.0},
-        {"Producto": "Tomate Salsa Natural", "Proveedor": "Conservas del Ebro", "Formato_Compra": "Caja 24 briks x 1 kg", "Precio_Kg_EUR": 1.45, "Merma_%": 1.0},
-        {"Producto": "Macarrón Integral Gallo", "Proveedor": "Distribuciones Secos BCN", "Formato_Compra": "Saco 12 kg (4 bolsas x 3 kg)", "Precio_Kg_EUR": 1.58, "Merma_%": 0.0},
-        {"Producto": "Aceite Girasol Alto Oleico", "Proveedor": "Aceites del Mediterráneo", "Formato_Compra": "Garrafa 25 Litros", "Precio_Kg_EUR": 2.15, "Merma_%": 0.0},
-        {"Producto": "Aceite Girasol Alto Oleico", "Proveedor": "Distribuciones Secos BCN", "Formato_Compra": "Caja 3 garrafas x 5 L", "Precio_Kg_EUR": 2.28, "Merma_%": 0.0},
-        {"Producto": "Barqueta Termosellado G/L 60", "Proveedor": "Envases Industriales BCN", "Formato_Compra": "Caja 240 unidades", "Precio_Kg_EUR": 0.24, "Merma_%": 1.0},
-    ])
+def catalogo_proveedores_df(df_platos: pd.DataFrame = None):
+    """Carga tarifas_proveedores.xlsx si existe; si no, extrae todos los ingredientes reales de platos.xlsx."""
+    if os.path.exists("tarifas_proveedores.xlsx"):
+        df_t = pd.read_excel("tarifas_proveedores.xlsx")
+        df_t.columns = [str(c).strip() for c in df_t.columns]
+        return df_t
+
+    ingredientes_unicos = set()
+    if df_platos is not None:
+        for txt in df_platos["ee_ingredientes"].dropna():
+            for parte in str(txt).split("--"):
+                m = re.search(r"^(.*?)(\d+(?:\.\d+)?)\s*%", parte.strip())
+                if m:
+                    nom = re.sub(r"\(.*?\)", "", m.group(1)).strip(" -_")
+                    if nom:
+                        ingredientes_unicos.add(nom)
+
+    if not ingredientes_unicos:
+        ingredientes_unicos = {"Patata Fresca Cubo Grande", "Contramuslo Pollo Deshuesado", "Tomate Salsa Natural", "Macarrón Integral Gallo", "Aceite Girasol Alto Oleico"}
+
+    filas = []
+    for ing in sorted(ingredientes_unicos):
+        precio_est, merma_est = _estimar_precio_y_merma(ing)
+        filas.append({
+            "Producto": ing,
+            "Proveedor": _asignar_proveedor_por_defecto(ing),
+            "Formato_Compra": "Formato Industrial",
+            "Precio_Kg_EUR": precio_est,
+            "Merma_%": merma_est,
+            "Tarifa_Verificada": "Estimada (Subir Excel)"
+        })
+    return pd.DataFrame(filas)
 
 @st.cache_data
 def inventario_5_secciones_df():
@@ -71,8 +110,12 @@ def inventario_5_secciones_df():
     ])
 
 def _buscar_precio_y_merma(nombre_ing: str, df_cat: pd.DataFrame):
-    """Cruza el ingrediente con el catálogo buscando el mejor precio disponible."""
-    nom_low = nombre_ing.lower()
+    nom_low = nombre_ing.lower().strip()
+    exacta = df_cat[df_cat["Producto"].str.lower().str.strip() == nom_low]
+    if not exacta.empty:
+        mejor = exacta.sort_values("Precio_Kg_EUR").iloc[0]
+        return float(mejor["Precio_Kg_EUR"]), float(mejor["Merma_%"]), mejor["Proveedor"]
+
     coincidencias = df_cat[df_cat["Producto"].str.lower().apply(
         lambda p: any(palabra in p for palabra in nom_low.split() if len(palabra) > 3)
     )]
@@ -80,19 +123,13 @@ def _buscar_precio_y_merma(nombre_ing: str, df_cat: pd.DataFrame):
         mejor = coincidencias.sort_values("Precio_Kg_EUR").iloc[0]
         return float(mejor["Precio_Kg_EUR"]), float(mejor["Merma_%"]), mejor["Proveedor"]
     
-    # Respaldo si el ingrediente aún no está en catálogo
-    if "pollo" in nom_low or "carne" in nom_low or "ternera" in nom_low:
-        return 4.65, 8.0, "Catálogo General"
-    if "aceite" in nom_low:
-        return 2.15, 0.0, "Catálogo General"
-    if any(x in nom_low for x in ["patata", "verdura", "zanahoria", "calabacin", "cebolla"]):
-        return 0.95, 12.0, "Catálogo General"
-    return 1.45, 2.0, "Catálogo General"
+    p_est, m_est = _estimar_precio_y_merma(nombre_ing)
+    return p_est, m_est, _asignar_proveedor_por_defecto(nombre_ing)
 
-def calcular_escandallo_plato(fila_plato, precio_venta_sin_iva=2.85):
+def calcular_escandallo_plato(fila_plato, precio_venta_sin_iva=2.85, df_platos_all=None):
     peso_g = float(fila_plato["ee_peso"]) if pd.notna(fila_plato["ee_peso"]) and float(fila_plato["ee_peso"]) > 0 else 250.0
     peso_kg = peso_g / 1000.0
-    df_cat = catalogo_proveedores_df()
+    df_cat = catalogo_proveedores_df(df_platos_all)
     desglose = []
     coste_racion = 0.0
 
@@ -104,7 +141,6 @@ def calcular_escandallo_plato(fila_plato, precio_venta_sin_iva=2.85):
             cant_neta_kg = peso_kg * (pct / 100.0)
             precio_kg, merma_pct, proveedor = _buscar_precio_y_merma(nom, df_cat)
             
-            # La cantidad bruta a comprar incluye el porcentaje de merma
             cant_bruta_kg = round(cant_neta_kg * (1.0 + merma_pct / 100.0), 4)
             coste_real = round(cant_bruta_kg * precio_kg, 4)
             coste_racion += coste_real
@@ -119,8 +155,42 @@ def calcular_escandallo_plato(fila_plato, precio_venta_sin_iva=2.85):
                 "Coste_Real_EUR": coste_real
             })
 
-    coste_racion = round(max(coste_racion, 0.42), 3)
+    coste_racion = round(max(coste_racion, 0.35), 3)
     food_cost_pct = round((coste_racion / precio_venta_sin_iva) * 100, 1)
     margen_eur = round(precio_venta_sin_iva - coste_racion, 3)
     margen_pct = round((margen_eur / precio_venta_sin_iva) * 100, 1)
     return pd.DataFrame(desglose), coste_racion, food_cost_pct, margen_eur, margen_pct
+
+def generar_necesidades_compra_df(df_res: pd.DataFrame, df_platos: pd.DataFrame) -> pd.DataFrame:
+    """Calcula los kilos brutos exactos a comprar por ingrediente y proveedor según la producción seleccionada."""
+    df_cat = catalogo_proveedores_df(df_platos)
+    totales_ing = {}
+
+    for _, prod_row in df_res.iterrows():
+        plato_nom = prod_row["Plato"]
+        kg_producir = float(prod_row["Total_Kg"])
+        match_p = df_platos[df_platos["ee_plato"] == plato_nom]
+        if match_p.empty:
+            continue
+        ing_str = str(match_p.iloc[0].get("ee_ingredientes", ""))
+        for parte in ing_str.split("--"):
+            m = re.search(r"^(.*?)(\d+(?:\.\d+)?)\s*%", parte.strip())
+            if m:
+                nom = re.sub(r"\(.*?\)", "", m.group(1)).strip(" -_")
+                pct = float(m.group(2))
+                kg_netos = kg_producir * (pct / 100.0)
+                precio_kg, merma_pct, prov = _buscar_precio_y_merma(nom, df_cat)
+                kg_brutos = kg_netos * (1.0 + merma_pct / 100.0)
+                
+                clave = (prov, nom)
+                if clave not in totales_ing:
+                    totales_ing[clave] = {"Proveedor": prov, "Ingrediente": nom, "Kg_Netos": 0.0, "Kg_A_Comprar_Con_Merma": 0.0, "Precio_Kg_EUR": precio_kg}
+                totales_ing[clave]["Kg_Netos"] += kg_netos
+                totales_ing[clave]["Kg_A_Comprar_Con_Merma"] += kg_brutos
+
+    if not totales_ing:
+        return pd.DataFrame()
+
+    df_out = pd.DataFrame(list(totales_ing.values()))
+    df_out["Kg_Netos"] = df_out["Kg_Netos"].round(2)
+    df_out["Kg_A_Comprar_Con_Merma"] = df_out["Kg_A_Comprar_Con_Merma"].round(2)

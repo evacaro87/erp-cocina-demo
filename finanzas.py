@@ -1,16 +1,54 @@
 import streamlit as st
 import pandas as pd
 import plotly.graph_objects as go
-from datos import catalogo_proveedores_df, inventario_5_secciones_df, calcular_escandallo_plato
+from datos import (
+    catalogo_proveedores_df,
+    inventario_5_secciones_df,
+    calcular_escandallo_plato,
+    generar_necesidades_compra_df,
+    exportar_excel_bytes
+)
 
-def render_compras():
-    st.markdown("### Gestión de Compras y Comparativa Multi-Proveedor")
-    df_cat = catalogo_proveedores_df().copy()
+def render_compras(df_res: pd.DataFrame = None, df_p: pd.DataFrame = None):
+    st.markdown("### Gestión de Compras, Necesidades de Producción y Tarifas")
+    df_cat = catalogo_proveedores_df(df_p).copy()
     min_precios = df_cat.groupby("Producto")["Precio_Kg_EUR"].transform("min")
     df_cat["Mejor_Precio"] = df_cat["Precio_Kg_EUR"] == min_precios
 
-    t1, t2 = st.tabs(["🔍 Buscador por Producto (Comparativa)", "🚚 Buscador por Proveedor"])
+    t1, t2, t3 = st.tabs([
+        "🛒 Lista de Compra (Según Producción)",
+        "🔍 Comparativa Multi-Proveedor",
+        "📥 Plantilla Tarifas Reales (Excel)"
+    ])
+
     with t1:
+        if df_res is not None and df_p is not None:
+            df_nec = generar_necesidades_compra_df(df_res, df_p)
+            if not df_nec.empty:
+                c1, c2, c3 = st.columns(3)
+                c1.metric("Ingredientes Necesarios", len(df_nec))
+                c2.metric("Total Materia Prima (Kg)", f"{df_nec['Kg_A_Comprar_Con_Merma'].sum():,.1f} kg")
+                c3.metric("Presupuesto Compra Estimado", f"{df_nec['Coste_Estimado_EUR'].sum():,.2f} €")
+
+                prov_filtro = st.selectbox("Filtrar pedido por Proveedor:", ["Todos"] + sorted(df_nec["Proveedor"].unique().tolist()))
+                df_ver = df_nec if prov_filtro == "Todos" else df_nec[df_nec["Proveedor"] == prov_filtro]
+                st.dataframe(df_ver, use_container_width=True, hide_index=True)
+
+                hojas_pedido = {"Resumen_Total": df_nec}
+                for prov, grupo in df_nec.groupby("Proveedor"):
+                    hojas_pedido[prov] = grupo
+                excel_pedido = exportar_excel_bytes(hojas_pedido)
+                st.download_button(
+                    "⬇️ Descargar Pedido de Compra en Excel (por Proveedor)",
+                    data=excel_pedido,
+                    file_name="Pedido_Compras_GavaChef.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    type="primary"
+                )
+        else:
+            st.info("Selecciona días en el calendario para calcular las necesidades de compra.")
+
+    with t2:
         prods = sorted(df_cat["Producto"].unique().tolist())
         prod_sel = st.selectbox("Escribe las primeras letras del producto:", prods)
         df_p_filt = df_cat[df_cat["Producto"] == prod_sel].sort_values("Precio_Kg_EUR").copy()
@@ -21,11 +59,18 @@ def render_compras():
             ),
             use_container_width=True, hide_index=True
         )
-    with t2:
-        provs = sorted(df_cat["Proveedor"].unique().tolist())
-        prov_sel = st.selectbox("Selecciona un Proveedor:", provs)
-        df_pr_filt = df_cat[df_cat["Proveedor"] == prov_sel][["Producto", "Formato_Compra", "Precio_Kg_EUR", "Merma_%"]]
-        st.data_editor(df_pr_filt, use_container_width=True, hide_index=True)
+
+    with t3:
+        st.info("💡 **¿Quieres que los costes sean 100% reales?** Descarga este Excel con todos los ingredientes extraídos de tu `platos.xlsx`, rellena tus precios reales por kilo y súbelo a tu repositorio de GitHub con el nombre **`tarifas_proveedores.xlsx`**.")
+        df_plantilla = df_cat[["Producto", "Proveedor", "Formato_Compra", "Precio_Kg_EUR", "Merma_%"]].copy()
+        st.dataframe(df_plantilla, use_container_width=True, hide_index=True)
+        excel_tarifas = exportar_excel_bytes({"Tarifas": df_plantilla})
+        st.download_button(
+            "⬇️ Descargar Plantilla tarifas_proveedores.xlsx",
+            data=excel_tarifas,
+            file_name="tarifas_proveedores.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
 
 def render_inventario():
     st.markdown("### Inventario Valorado por Zonas de Almacenamiento")
@@ -55,13 +100,12 @@ def render_escandallos(df_p):
     pvp_sin_iva = c2.number_input("Precio Venta Menú/Plato sin IVA (€):", value=2.95, min_value=0.10, step=0.10)
     
     fila = df_p[df_p["ee_plato"] == plato_sel].iloc[0]
-    df_desg, coste_rac, fc_pct, marg_eur, marg_pct = calcular_escandallo_plato(fila, pvp_sin_iva)
+    df_desg, coste_rac, fc_pct, marg_eur, marg_pct = calcular_escandallo_plato(fila, pvp_sin_iva, df_p)
     
     k1, k2, k3, k4 = st.columns(4)
     k1.metric("Coste Total Escandallo / Ración", f"{coste_rac:.3f} €", f"Gramaje neto: {fila['ee_peso']} g")
     k2.metric("Precio Venta (sin IVA)", f"{pvp_sin_iva:.2f} €")
     
-    # Semáforo automático de Food Cost (<32% óptimo)
     delta_fc = "Dentro de objetivo (<32%)" if fc_pct <= 32.0 else "Por encima de objetivo (>32%)"
     color_fc = "normal" if fc_pct <= 32.0 else "inverse"
     k3.metric("Food Cost (%)", f"{fc_pct:.1f} %", delta_fc, delta_color=color_fc)
@@ -133,4 +177,3 @@ def render_cuenta_explotacion():
     ))
     fig_w.update_layout(title=f"Cascada de Resultados ({mes_pyl})", height=360, margin=dict(l=20, r=20, t=40, b=20))
     st.plotly_chart(fig_w, use_container_width=True)
-

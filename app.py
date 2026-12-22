@@ -1,25 +1,23 @@
-from vistas import render_calidad_appcc
 import streamlit as st
 import pandas as pd
 import calendar
 from datetime import datetime, timedelta, date
 from streamlit_option_menu import option_menu
 from estilos import aplicar_estilos
-from datos import cargar_maestros
+from datos import cargar_maestros, exportar_excel_bytes
 from finanzas import render_compras, render_inventario, render_escandallos, render_costes, render_cuenta_explotacion
 from operaciones import render_planificacion_mensual, render_dietas_especificas, render_recetas_y_ranking, render_etiquetas_in_situ
+from vistas import render_calidad_appcc
 
 st.set_page_config(page_title="GavaChef Enterprise ERP", layout="wide", initial_sidebar_state="expanded")
 aplicar_estilos()
 
-# Carga de datos maestros
 df_c, df_p = cargar_maestros()
 if "df_centros" not in st.session_state:
     st.session_state["df_centros"] = df_c.copy()
 df_centros_actual = st.session_state["df_centros"]
 platos_list = df_p["ee_plato"].tolist()
 
-# Calendario anual completo (soporta años bisiestos) y traducción al español
 DIAS_ES = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
 anio_actual = datetime.now().year
 num_dias = 366 if calendar.isleap(anio_actual) else 365
@@ -62,11 +60,10 @@ def calcular_produccion(df_centros: pd.DataFrame, df_platos: pd.DataFrame, fecha
         })
     return pd.DataFrame(res_prod)
 
-# Menú lateral
 with st.sidebar:
     st.markdown(
         '<div class="brand-box"><p class="brand-title">GAVACHEF ERP</p>'
-        '<p class="brand-sub">Unidad Central Gavà · v7.0</p></div>',
+        '<p class="brand-sub">Unidad Central Gavà · v7.1</p></div>',
         unsafe_allow_html=True
     )
     modulo = option_menu(
@@ -93,7 +90,6 @@ with st.sidebar:
         default_index=0
     )
 
-# Cabecera superior unificada
 st.markdown(
     f'<div class="erp-header"><div><div class="breadcrumb">GavaChef ERP / Planta Gavà / {modulo}</div>'
     f'<h1 class="page-title">{modulo}</h1></div>'
@@ -101,11 +97,11 @@ st.markdown(
     unsafe_allow_html=True
 )
 
-# Mostrar el selector de días solo en los módulos operativos diarios
 modulos_con_calendario = [
     "Dashboard y Producción",
     "Dietas Específicas",
     "Etiquetas Termosellado",
+    "Compras",
     "Calidad y APPCC"
 ]
 
@@ -121,18 +117,27 @@ if modulo in modulos_con_calendario:
 else:
     fechas_sel = [hoy]
 
-# Cálculo cacheado de la producción
 df_res = calcular_produccion(df_centros_actual, df_p, tuple(fechas_sel))
 mult_dias = len(fechas_sel)
 fecha_inicio_str = sorted(fechas_sel)[0].strftime("%d/%m/%Y")
 
-# Enrutamiento de vistas
 if modulo == "Dashboard y Producción":
     k1, k2, k3, k4 = st.columns(4)
     k1.metric("Días Seleccionados", f"{mult_dias} día(s)", f"Inicio: {fecha_inicio_str}")
     k2.metric("Menús Acumulados", f"{int(df_res['Comensales'].sum()):,}".replace(",", "."))
     k3.metric("Producción Total (Kg)", f"{df_res['Total_Kg'].sum():,.1f} kg")
     k4.metric("Centros Activos", len(df_res))
+
+    hojas_rutas = {"Produccion_Global": df_res}
+    for ruta, grupo in df_res.groupby("Ruta"):
+        hojas_rutas[str(ruta)] = grupo.sort_values(["Linea", "Centro"])
+    excel_rutas = exportar_excel_bytes(hojas_rutas)
+    st.download_button(
+        "🚚 Descargar Hojas de Ruta y Reparto en Excel (Agrupado por Ruta)",
+        data=excel_rutas,
+        file_name=f"Hojas_Ruta_GavaChef_{sorted(fechas_sel)[0].strftime('%Y%m%d')}.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
     
     t1, t2 = st.tabs(["🔥 Línea Caliente", "❄️ Línea Fría"])
     with t1:
@@ -151,7 +156,7 @@ elif modulo == "Escandallos":
 elif modulo == "Etiquetas Termosellado":
     render_etiquetas_in_situ(df_res, sorted(fechas_sel))
 elif modulo == "Compras":
-    render_compras()
+    render_compras(df_res, df_p)
 elif modulo == "Inventario":
     render_inventario()
 elif modulo == "Costes":
@@ -164,3 +169,9 @@ elif modulo == "Centros y Rutas":
     st.info("💡 Puedes editar directamente las celdas de la tabla. Los cambios se mantendrán durante tu sesión.")
     df_editado = st.data_editor(st.session_state["df_centros"], use_container_width=True, hide_index=True)
     st.session_state["df_centros"] = df_editado
+    st.download_button(
+        "⬇️ Descargar centros.xlsx Actualizado",
+        data=exportar_excel_bytes({"Centros": df_editado}),
+        file_name="centros.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
