@@ -1,12 +1,13 @@
 import streamlit as st
 import pandas as pd
 import plotly.graph_objects as go
+from utilidades import exportar_excel_bytes
 from datos import (
     catalogo_proveedores_df,
     inventario_5_secciones_df,
     calcular_escandallo_plato,
     generar_necesidades_compra_df,
-    exportar_excel_bytes
+
 )
 
 def render_compras(df_res: pd.DataFrame = None, df_p: pd.DataFrame = None):

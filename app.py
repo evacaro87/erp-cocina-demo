@@ -4,7 +4,8 @@ import calendar
 from datetime import datetime, timedelta, date
 from streamlit_option_menu import option_menu
 from estilos import aplicar_estilos
-from datos import cargar_maestros, exportar_excel_bytes
+from datos import cargar_maestros
+from utilidades import exportar_excel_bytes
 from finanzas import render_compras, render_inventario, render_escandallos, render_costes, render_cuenta_explotacion
 from operaciones import render_planificacion_mensual, render_dietas_especificas, render_recetas_y_ranking, render_etiquetas_in_situ
 from vistas import render_calidad_appcc
