@@ -13,37 +13,61 @@ def render_planificacion_mensual(platos_list):
     sem = c3.selectbox("Semana del Mes:", ["Semana 1", "Semana 2", "Semana 3", "Semana 4"])
     mult = 1.0 if tip == "Colegio" else (1.15 if tip == "Residencia" else 1.35)
     
-    # Cabecera con Coste Ideal por Plato y Menu Diario
+    # Cabecera con Coste Ideal por Plato y Menú Diario
     h1, h2, h3, h4 = st.columns(4)
     h1.metric("Coste Ideal 1º Plato", f"{0.48*mult:.2f} €", "Escandallo óptimo")
     h2.metric("Coste Ideal 2º Plato", f"{0.76*mult:.2f} €", "Proteína + guarnición")
-    h3.metric("Coste Ideal Postre/Pan", f"{0.22*mult:.2f} €")
+    h3.metric("Coste Ideal Postre/Pan", f"{0.22*mult:.2f} €", "Fruta / Lácteo + Pan")
     h4.metric("Coste Ideal Menú Diario", f"{1.46*mult:.2f} €", f"{tip} · {lin}")
 
+    st.markdown("<br>", unsafe_allow_html=True)
     cols = st.columns(5)
     for i, dia in enumerate(["Lunes", "Martes", "Miércoles", "Jueves", "Viernes"]):
-        p1, p2 = platos_list[(i*2)%len(platos_list)], platos_list[(i*2+1)%len(platos_list)]
+        p1 = platos_list[(i * 2) % len(platos_list)]
+        p2 = platos_list[(i * 2 + 1) % len(platos_list)]
         with cols[i]:
-            st.markdown(f'<div class="menu-day-card"><strong>{dia} ({sem})</strong><hr style="margin:6px 0;"><div style="font-size:0.78rem;"><strong>1º:</strong> {p1[:35]}...<br><span style="color:#16A34A; font-weight:600;">{0.48*mult:.2f} €</span></div><br><div style="font-size:0.78rem;"><strong>2º:</strong> {p2[:35]}...<br><span style="color:#16A34A; font-weight:600;">{0.76*mult:.2f} €</span></div><hr style="margin:6px 0;"><div style="font-weight:700; font-size:0.85rem;">Total Menú: {1.46*mult:.2f} €</div></div>', unsafe_allow_html=True)
+            st.markdown(f"""
+            <div class="menu-day-card">
+                <strong>{dia} ({sem})</strong>
+                <hr style="margin:6px 0; border-color:#E2E8F0;">
+                <div style="font-size:0.78rem; min-height:54px;">
+                    <strong>1º:</strong> {p1[:42]}{'...' if len(p1)>42 else ''}<br>
+                    <span style="color:#16A34A; font-weight:600;">{0.48*mult:.2f} €</span>
+                </div>
+                <div style="font-size:0.78rem; min-height:54px; margin-top:6px;">
+                    <strong>2º:</strong> {p2[:42]}{'...' if len(p2)>42 else ''}<br>
+                    <span style="color:#16A34A; font-weight:600;">{0.76*mult:.2f} €</span>
+                </div>
+                <hr style="margin:6px 0; border-color:#E2E8F0;">
+                <div style="font-weight:700; font-size:0.85rem; color:#0F172A;">Total Menú: {1.46*mult:.2f} €</div>
+            </div>
+            """, unsafe_allow_html=True)
 
 def render_dietas_especificas(df_c, platos_list):
     st.markdown("### Gestión de Dietas Específicas (Producción Diaria y Asignación Fija)")
     if "dietas_maestro" not in st.session_state or len(st.session_state.dietas_maestro) != len(df_c):
         df_d = df_c[["Centros", "Poblacion", "tipo de linea"]].copy()
         df_d.columns = ["Centro", "Comarca", "Linea"]
-        df_d["Tipo_Dieta"] = ["Triturado" if i%3==0 else ("Sin Gluten" if i%3==1 else "Sin Lactosa") for i in range(len(df_d))]
+        df_d["Tipo_Dieta"] = ["Triturado" if i % 3 == 0 else ("Sin Gluten" if i % 3 == 1 else "Sin Lactosa") for i in range(len(df_d))]
         df_d["Plato_Asignado"] = [platos_list[i % len(platos_list)] for i in range(len(df_d))]
-        df_d["Raciones_Fijas"] = [4 if i%2==0 else 0 for i in range(len(df_d))]
+        df_d["Raciones_Fijas"] = [4 if i % 2 == 0 else 0 for i in range(len(df_d))]
         st.session_state.dietas_maestro = df_d
 
     t1, t2 = st.tabs(["📋 Producción Diaria Activa (Raciones > 0)", "⚙️ Configuración Fija Predeterminada por Centro"])
     with t1:
         df_act = st.session_state.dietas_maestro[st.session_state.dietas_maestro["Raciones_Fijas"] > 0]
+        k1, k2 = st.columns(2)
+        k1.metric("Centros con Dietas Activas", len(df_act))
+        k2.metric("Total Menús Especiales / Día", int(df_act["Raciones_Fijas"].sum()))
         st.dataframe(df_act, use_container_width=True, hide_index=True)
     with t2:
+        st.info("💡 Modifica las raciones fijas o el plato asignado. La pestaña de Producción Diaria se actualizará al instante.")
         st.session_state.dietas_maestro = st.data_editor(
             st.session_state.dietas_maestro,
-            column_config={"Plato_Asignado": st.column_config.SelectboxColumn("Plato Asignado", options=platos_list, width="large")},
+            column_config={
+                "Plato_Asignado": st.column_config.SelectboxColumn("Plato Asignado", options=platos_list, width="large"),
+                "Raciones_Fijas": st.column_config.NumberInputColumn("Raciones Fijas", min_value=0, max_value=100, step=1)
+            },
             use_container_width=True, hide_index=True
         )
 
@@ -65,30 +89,54 @@ def render_recetas_y_ranking(df_p):
         st.markdown(dibujar_barqueta_visual(pi["ee_plato"], pi["ee_peso"]), unsafe_allow_html=True)
     with col_d:
         st.subheader(pi["ee_plato"])
-        st.write(f"**Código:** {pi['ee_codplato']} | **Gramaje Ración:** {pi['ee_peso']} g | **Alérgenos:** {pi['ee_alergias']}")
+        st.write(f"**Código Ficha:** `{pi['ee_codplato']}`  |  **Gramaje Ración:** `{pi['ee_peso']} g`")
+        
+        # Renderizado visual de alérgenos con etiquetas
+        alerg_raw = str(pi.get("ee_alergias", "")).strip()
+        if alerg_raw and alerg_raw.lower() not in ["nan", "none", "ninguno", ""]:
+            tags_html = "".join([f'<span class="tag-alerg">⚠️ {a.strip()}</span>' for a in alerg_raw.split(",") if a.strip()])
+            st.markdown(f"**Alérgenos declarados:**<br>{tags_html}", unsafe_allow_html=True)
+        else:
+            st.markdown('<span style="background:#DCFCE7; color:#166534; padding:3px 10px; border-radius:4px; font-size:0.75rem; font-weight:600;">✅ Sin alérgenos obligatorios declarados</span>', unsafe_allow_html=True)
+            
+        st.markdown("---")
+        st.markdown("**Composición y Porcentajes de Fórmula:**")
         for ing in str(pi["ee_ingredientes"]).split("--"):
-            st.write("- " + ing.strip())
+            if ing.strip():
+                st.write("• " + ing.strip())
 
 def render_etiquetas_in_situ(df_res, fechas_sel):
     st.markdown("### Estación de Termosellado (100x120 mm) · Ajuste Dinámico de Capacidad por Plato")
     c1, c2 = st.columns(2)
     linea_filtro = c1.radio("Filtrar Línea de Impresión:", ["Línea Fría", "Línea Caliente"], horizontal=True)
-    c2.info(f"Días seleccionados en calendario global: **{len(fechas_sel)} día(s)**")
     
-    cod_lin = "FRIA" if "Fría" in linea_filtro else "CALIENTE"
-    df_et = df_res[df_res["Linea"] == cod_lin].copy()
+    cod_lin = "FRÍA" if "Fría" in linea_filtro else "CALIENTE"
+    # Compatibilidad por si en alguna fila viene sin tilde
+    df_et = df_res[df_res["Linea"].str.replace("Í", "I") == cod_lin.replace("Í", "I")].copy()
+    
+    f_elab = min(fechas_sel) if fechas_sel else datetime.now().date()
+    f_cad_dt = f_elab + timedelta(days=7) if "Fría" in linea_filtro else f_elab
+    regla_cad = "+7 días (Abatimiento < 3°C)" if "Fría" in linea_filtro else "Consumo en el día (> 65°C)"
+    c2.info(f"📅 **Elaboración:** {f_elab.strftime('%d/%m/%Y')} · **Caducidad:** {f_cad_dt.strftime('%d/%m/%Y')} ({regla_cad})")
+
     if df_et.empty:
         st.warning("No hay producción asignada para esta línea en los filtros actuales.")
         return
 
-    # Agrupar por plato para ajustar in situ cuantos kg caben por barqueta segun el volumen del alimento
     df_agrup = df_et.groupby(["Plato", "Cod_Plato", "Lote"], as_index=False).agg({"Comensales": "sum", "Total_Kg": "sum"})
-    df_agrup["Capacidad_Barqueta_Kg"] = [1.8 if "sopa" in p.lower() or "crema" in p.lower() else (2.4 if "pollo" in p.lower() else 3.2) for p in df_agrup["Plato"]]
+    df_agrup["Capacidad_Barqueta_Kg"] = [
+        1.8 if any(x in p.lower() for x in ["sopa", "crema", "caldo"]) else (2.4 if "pollo" in p.lower() else 3.2)
+        for p in df_agrup["Plato"]
+    ]
     
-    st.markdown("**Ajusta in situ los kilos que caben por barqueta según el volumen del plato (ej. sopa vs contramuslos):**")
+    st.markdown("**Ajusta in situ los kilos que caben por barqueta según la densidad del plato:**")
     df_ajustado = st.data_editor(
         df_agrup,
-        column_config={"Capacidad_Barqueta_Kg": st.column_config.NumberInputColumn("Kg por Barqueta (Editable)", min_value=0.2, max_value=10.0, step=0.2)},
+        column_config={
+            "Capacidad_Barqueta_Kg": st.column_config.NumberInputColumn("Kg por Barqueta (Editable)", min_value=0.2, max_value=10.0, step=0.2),
+            "Total_Kg": st.column_config.NumberColumn("Total Kg", disabled=True),
+            "Comensales": st.column_config.NumberColumn("Raciones", disabled=True),
+        },
         use_container_width=True, hide_index=True
     )
     df_ajustado["Etiquetas_A_Imprimir"] = [max(1, math.ceil(r["Total_Kg"] / r["Capacidad_Barqueta_Kg"])) for _, r in df_ajustado.iterrows()]
@@ -96,11 +144,29 @@ def render_etiquetas_in_situ(df_res, fechas_sel):
 
     if st.button("🖨️ Generar PDF Oficial (100x120 mm)", type="primary"):
         pdf = EtiquetaCocinaGava()
-        f_elab = fechas_sel[0] if fechas_sel else datetime.now().date()
-        f_cad = (f_elab + timedelta(days=7)).strftime("%d-%m-%Y") if cod_lin == "FRIA" else f_elab.strftime("%d-%m-%Y")
+        f_cad_str = f_cad_dt.strftime("%d-%m-%Y")
+        es_fria_bool = "Fría" in linea_filtro
+        
         for _, r in df_ajustado.iterrows():
             tot_b = int(r["Etiquetas_A_Imprimir"])
             peso_b = round(r["Total_Kg"] / tot_b, 2)
             for b in range(1, tot_b + 1):
-                pdf.dibujar({"centro": "VARIOS / RUTA", "poblacion": "GAVÀ", "plato": r["Plato"], "ingredientes": "Ver ficha técnica oficial", "peso_bandeja": f"{peso_b:.2f}", "fecha_cad": f_cad, "lote": r["Lote"], "num_actual": b, "num_total": tot_b}, cod_lin == "FRIA")
-        st.download_button("⬇️ Descargar Rollo Etiquetas PDF", data=bytes(pdf.output()), file_name="Etiquetas_Gava_Ajustadas.pdf", mime="application/pdf")
+                pdf.dibujar({
+                    "centro": "VARIOS / RUTA",
+                    "poblacion": "GAVÀ",
+                    "plato": r["Plato"],
+                    "ingredientes": "Ver ficha técnica oficial",
+                    "peso_bandeja": f"{peso_b:.2f}",
+                    "fecha_cad": f_cad_str,
+                    "lote": r["Lote"],
+                    "num_actual": b,
+                    "num_total": tot_b
+                }, es_fria_bool)
+                
+        st.download_button(
+            "⬇️ Descargar Rollo Etiquetas PDF",
+            data=bytes(pdf.output()),
+            file_name=f"Etiquetas_Gava_{cod_lin}_{f_elab.strftime('%Y%m%d')}.pdf",
+            mime="application/pdf"
+        )
+

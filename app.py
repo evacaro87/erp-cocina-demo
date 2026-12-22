@@ -1,3 +1,4 @@
+from vistas import render_calidad_appcc
 import streamlit as st
 import pandas as pd
 import calendar
@@ -158,7 +159,7 @@ elif modulo == "Costes":
 elif modulo == "Cuenta de Explotación":
     render_cuenta_explotacion()
 elif modulo == "Calidad y APPCC":
-    st.dataframe(df_res[["Lote", "Cod_Plato", "Plato", "Centro", "Ruta", "Linea"]], use_container_width=True, hide_index=True)
+    render_calidad_appcc(df_res)
 elif modulo == "Centros y Rutas":
     st.info("💡 Puedes editar directamente las celdas de la tabla. Los cambios se mantendrán durante tu sesión.")
     df_editado = st.data_editor(st.session_state["df_centros"], use_container_width=True, hide_index=True)

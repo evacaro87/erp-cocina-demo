@@ -1,13 +1,11 @@
 import streamlit as st
 import pandas as pd
 import plotly.graph_objects as go
-import plotly.express as px
 from datos import catalogo_proveedores_df, inventario_5_secciones_df, calcular_escandallo_plato
 
 def render_compras():
     st.markdown("### Gestión de Compras y Comparativa Multi-Proveedor")
-    df_cat = catalogo_proveedores_df()
-    # Identificar el precio mas bajo por cada producto
+    df_cat = catalogo_proveedores_df().copy()
     min_precios = df_cat.groupby("Producto")["Precio_Kg_EUR"].transform("min")
     df_cat["Mejor_Precio"] = df_cat["Precio_Kg_EUR"] == min_precios
 
@@ -31,9 +29,16 @@ def render_compras():
 
 def render_inventario():
     st.markdown("### Inventario Valorado por Zonas de Almacenamiento")
-    df_inv = inventario_5_secciones_df()
+    df_inv = inventario_5_secciones_df().copy()
     df_inv["Valor_Stock_EUR"] = (df_inv["Stock_Actual"] * df_inv["Coste_Unit_EUR"]).round(2)
-    secciones = ["Todas las secciones", "Almacén seco", "Consumibles", "Productos de limpieza", "Nevera carnes, lacteos y embutidos", "Nevera fruta y verdura"]
+    secciones = [
+        "Todas las secciones",
+        "Almacén seco",
+        "Consumibles",
+        "Productos de limpieza",
+        "Nevera carnes, lacteos y embutidos",
+        "Nevera fruta y verdura"
+    ]
     sec_sel = st.selectbox("Filtrar por Zona / Cámara:", secciones)
     df_show = df_inv if sec_sel == "Todas las secciones" else df_inv[df_inv["Seccion"] == sec_sel]
     
@@ -47,35 +52,39 @@ def render_escandallos(df_p):
     platos = df_p["ee_plato"].tolist()
     c1, c2 = st.columns([3, 1])
     plato_sel = c1.selectbox("Busca receta (escribe primeras letras):", platos)
-    pvp_sin_iva = c2.number_input("Precio Venta Menú/Plato sin IVA (€):", value=2.95, step=0.10)
+    pvp_sin_iva = c2.number_input("Precio Venta Menú/Plato sin IVA (€):", value=2.95, min_value=0.10, step=0.10)
     
     fila = df_p[df_p["ee_plato"] == plato_sel].iloc[0]
     df_desg, coste_rac, fc_pct, marg_eur, marg_pct = calcular_escandallo_plato(fila, pvp_sin_iva)
     
     k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Coste Total Escandallo / Ración", f"{coste_rac:.3f} €", f"Gramaje: {fila['ee_peso']} g")
+    k1.metric("Coste Total Escandallo / Ración", f"{coste_rac:.3f} €", f"Gramaje neto: {fila['ee_peso']} g")
     k2.metric("Precio Venta (sin IVA)", f"{pvp_sin_iva:.2f} €")
-    k3.metric("Food Cost (%)", f"{fc_pct:.1f} %", "Objetivo ideal: < 32%")
+    
+    # Semáforo automático de Food Cost (<32% óptimo)
+    delta_fc = "Dentro de objetivo (<32%)" if fc_pct <= 32.0 else "Por encima de objetivo (>32%)"
+    color_fc = "normal" if fc_pct <= 32.0 else "inverse"
+    k3.metric("Food Cost (%)", f"{fc_pct:.1f} %", delta_fc, delta_color=color_fc)
     k4.metric("Margen Bruto Unitario", f"{marg_eur:.3f} €", f"{marg_pct:.1f} % margen")
     
-    st.markdown("**Desglose de Ingredientes (Coste Real = Cantidad Bruta × Precio × (1 + % Merma))**")
+    st.markdown("**Desglose de Ingredientes (Cantidad Bruta incluye % Merma · Tarifa mejor proveedor)**")
     st.dataframe(df_desg, use_container_width=True, hide_index=True)
 
 def render_costes():
     st.markdown("### Control Analítico de Costes: Objetivo Ideal vs Realidad")
     mes_sel = st.selectbox("Mes de análisis de costes:", ["Diciembre 2026", "Noviembre 2026", "Octubre 2026", "Septiembre 2026"])
     
-    # Grafico lineal comparativo Ideal vs Real
     dias = [f"Día {i}" for i in range(1, 21)]
     coste_ideal = [1.32] * 20
     coste_real = [1.35, 1.38, 1.31, 1.42, 1.36, 1.34, 1.33, 1.45, 1.39, 1.35, 1.32, 1.31, 1.37, 1.40, 1.36, 1.33, 1.34, 1.38, 1.35, 1.33]
+    
     fig = go.Figure()
     fig.add_trace(go.Scatter(x=dias, y=coste_ideal, name="Coste Idóneo Objetivo (€/menú)", line=dict(color="#16A34A", width=3, dash="dash")))
     fig.add_trace(go.Scatter(x=dias, y=coste_real, name=f"Coste Real Ejecutado ({mes_sel})", line=dict(color="#2563EB", width=3)))
     fig.update_layout(title="Evolución Diaria Coste por Menú: Idóneo vs Real (€)", height=320, margin=dict(l=20, r=20, t=40, b=20))
     st.plotly_chart(fig, use_container_width=True)
 
-    df_inv = inventario_5_secciones_df()
+    df_inv = inventario_5_secciones_df().copy()
     df_inv["Total_EUR"] = (df_inv["Stock_Actual"] * df_inv["Coste_Unit_EUR"]).round(2)
     c1, c2 = st.columns(2)
     with c1:
@@ -124,3 +133,4 @@ def render_cuenta_explotacion():
     ))
     fig_w.update_layout(title=f"Cascada de Resultados ({mes_pyl})", height=360, margin=dict(l=20, r=20, t=40, b=20))
     st.plotly_chart(fig_w, use_container_width=True)
+
