@@ -60,7 +60,6 @@ def _estimar_precio_y_merma(nombre_ing: str):
 
 @st.cache_data
 def catalogo_proveedores_df(df_platos: pd.DataFrame = None):
-    """Carga tarifas_proveedores.xlsx si existe; si no, extrae todos los ingredientes reales de platos.xlsx."""
     if os.path.exists("tarifas_proveedores.xlsx"):
         df_t = pd.read_excel("tarifas_proveedores.xlsx")
         df_t.columns = [str(c).strip() for c in df_t.columns]
@@ -77,7 +76,13 @@ def catalogo_proveedores_df(df_platos: pd.DataFrame = None):
                         ingredientes_unicos.add(nom)
 
     if not ingredientes_unicos:
-        ingredientes_unicos = {"Patata Fresca Cubo Grande", "Contramuslo Pollo Deshuesado", "Tomate Salsa Natural", "Macarrón Integral Gallo", "Aceite Girasol Alto Oleico"}
+        ingredientes_unicos = {
+            "Patata Fresca Cubo Grande",
+            "Contramuslo Pollo Deshuesado",
+            "Tomate Salsa Natural",
+            "Macarrón Integral Gallo",
+            "Aceite Girasol Alto Oleico"
+        }
 
     filas = []
     for ing in sorted(ingredientes_unicos):
@@ -162,7 +167,6 @@ def calcular_escandallo_plato(fila_plato, precio_venta_sin_iva=2.85, df_platos_a
     return pd.DataFrame(desglose), coste_racion, food_cost_pct, margen_eur, margen_pct
 
 def generar_necesidades_compra_df(df_res: pd.DataFrame, df_platos: pd.DataFrame) -> pd.DataFrame:
-    """Calcula los kilos brutos exactos a comprar por ingrediente y proveedor según la producción seleccionada."""
     df_cat = catalogo_proveedores_df(df_platos)
     totales_ing = {}
 
@@ -184,7 +188,13 @@ def generar_necesidades_compra_df(df_res: pd.DataFrame, df_platos: pd.DataFrame)
                 
                 clave = (prov, nom)
                 if clave not in totales_ing:
-                    totales_ing[clave] = {"Proveedor": prov, "Ingrediente": nom, "Kg_Netos": 0.0, "Kg_A_Comprar_Con_Merma": 0.0, "Precio_Kg_EUR": precio_kg}
+                    totales_ing[clave] = {
+                        "Proveedor": prov,
+                        "Ingrediente": nom,
+                        "Kg_Netos": 0.0,
+                        "Kg_A_Comprar_Con_Merma": 0.0,
+                        "Precio_Kg_EUR": precio_kg
+                    }
                 totales_ing[clave]["Kg_Netos"] += kg_netos
                 totales_ing[clave]["Kg_A_Comprar_Con_Merma"] += kg_brutos
 
@@ -194,3 +204,4 @@ def generar_necesidades_compra_df(df_res: pd.DataFrame, df_platos: pd.DataFrame)
     df_out = pd.DataFrame(list(totales_ing.values()))
     df_out["Kg_Netos"] = df_out["Kg_Netos"].round(2)
     df_out["Kg_A_Comprar_Con_Merma"] = df_out["Kg_A_Comprar_Con_Merma"].round(2)
+    df_out["Coste_Estimado_EUR"] = (df_out["Kg_A_Comprar_Con_Merma"] * df_out["Precio_Kg_EUR"]).round(2)
