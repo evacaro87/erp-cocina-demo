@@ -3,13 +3,13 @@ import pandas as pd
 import os
 import re
 import io
+from nube import leer_hoja_nube, guardar_hoja_nube
 
-@st.cache_data
 def cargar_maestros():
     if os.path.exists("centros.xlsx"):
-        dc = pd.read_excel("centros.xlsx")
+        dc_respaldo = pd.read_excel("centros.xlsx")
     else:
-        dc = pd.DataFrame([
+        dc_respaldo = pd.DataFrame([
             {
                 "Centros": f"Centro {i:02d}", "Poblacion": "Barcelona", "tipo": "Colegio",
                 "Envases": "Barqueta G/L 60", "tipo de linea": "Fria" if i % 2 == 0 else "Caliente",
@@ -17,6 +17,9 @@ def cargar_maestros():
             }
             for i in range(1, 47)
         ])
+    dc_respaldo.columns = [str(c).strip() for c in dc_respaldo.columns]
+
+    dc = leer_hoja_nube("Centros", dc_respaldo)
     dc.columns = [str(c).strip() for c in dc.columns]
 
     if os.path.exists("platos.xlsx"):
@@ -203,11 +206,3 @@ def generar_necesidades_compra_df(df_res: pd.DataFrame, df_platos: pd.DataFrame)
 
     df_out = pd.DataFrame(list(totales_ing.values()))
     df_out["Kg_Netos"] = df_out["Kg_Netos"].round(2)
-    df_out["Kg_A_Comprar_Con_Merma"] = df_out["Kg_A_Comprar_Con_Merma"].round(2)
-    df_out["Coste_Estimado_EUR"] = (df_out["Kg_A_Comprar_Con_Merma"] * df_out["Precio_Kg_EUR"]).round(2)
-
-    df_out = pd.DataFrame(list(totales_ing.values()))
-    df_out["Kg_Netos"] = df_out["Kg_Netos"].round(2)
-    df_out["Kg_A_Comprar_Con_Merma"] = df_out["Kg_A_Comprar_Con_Merma"].round(2)
-    df_out["Coste_Estimado_EUR"] = (df_out["Kg_A_Comprar_Con_Merma"] * df_out["Precio_Kg_EUR"]).round(2)
-    return df_out.sort_values(["Proveedor", "Ingrediente"])

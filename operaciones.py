@@ -4,6 +4,7 @@ import math
 from datetime import datetime, timedelta
 from etiquetas import EtiquetaCocinaGava
 from estilos import dibujar_barqueta_visual
+from nube import leer_hoja_nube, guardar_hoja_nube
 
 def render_planificacion_mensual(platos_list):
     st.markdown("### Planificación Mensual de Menús y Coste Ideal")
@@ -45,13 +46,13 @@ def render_planificacion_mensual(platos_list):
 
 def render_dietas_especificas(df_c, platos_list):
     st.markdown("### Gestión de Dietas Específicas (Producción Diaria y Asignación Fija)")
-    if "dietas_maestro" not in st.session_state or len(st.session_state.dietas_maestro) != len(df_c):
-        df_d = df_c[["Centros", "Poblacion", "tipo de linea"]].copy()
-        df_d.columns = ["Centro", "Comarca", "Linea"]
-        df_d["Tipo_Dieta"] = ["Triturado" if i % 3 == 0 else ("Sin Gluten" if i % 3 == 1 else "Sin Lactosa") for i in range(len(df_d))]
-        df_d["Plato_Asignado"] = [platos_list[i % len(platos_list)] for i in range(len(df_d))]
-        df_d["Raciones_Fijas"] = [4 if i % 2 == 0 else 0 for i in range(len(df_d))]
-        st.session_state.dietas_maestro = df_d
+    if "dietas_maestro" not in st.session_state:
+        df_d_base = df_c[["Centros", "Poblacion", "tipo de linea"]].copy()
+        df_d_base.columns = ["Centro", "Comarca", "Linea"]
+        df_d_base["Tipo_Dieta"] = ["Triturado" if i % 3 == 0 else ("Sin Gluten" if i % 3 == 1 else "Sin Lactosa") for i in range(len(df_d_base))]
+        df_d_base["Plato_Asignado"] = [platos_list[i % len(platos_list)] for i in range(len(df_d_base))]
+        df_d_base["Raciones_Fijas"] = [4 if i % 2 == 0 else 0 for i in range(len(df_d_base))]
+        st.session_state.dietas_maestro = leer_hoja_nube("Dietas", df_d_base)
 
     t1, t2 = st.tabs(["📋 Producción Diaria Activa (Raciones > 0)", "⚙️ Configuración Fija Predeterminada por Centro"])
     with t1:
@@ -61,7 +62,7 @@ def render_dietas_especificas(df_c, platos_list):
         k2.metric("Total Menús Especiales / Día", int(df_act["Raciones_Fijas"].sum()))
         st.dataframe(df_act, use_container_width=True, hide_index=True)
     with t2:
-        st.info("💡 Modifica las raciones fijas o el plato asignado. La pestaña de Producción Diaria se actualizará al instante.")
+        st.info("💡 Modifica las raciones fijas o el plato asignado y pulsa el botón para guardar en Google Sheets.")
         st.session_state.dietas_maestro = st.data_editor(
             st.session_state.dietas_maestro,
             column_config={
@@ -70,6 +71,9 @@ def render_dietas_especificas(df_c, platos_list):
             },
             use_container_width=True, hide_index=True
         )
+        if st.button("💾 Guardar Dietas en Google Sheets", type="primary"):
+            if guardar_hoja_nube("Dietas", st.session_state.dietas_maestro):
+                st.success("✅ Dietas guardadas correctamente en Google Sheets.")
 
 def render_recetas_y_ranking(df_p):
     platos = df_p["ee_plato"].tolist()
@@ -91,7 +95,6 @@ def render_recetas_y_ranking(df_p):
         st.subheader(pi["ee_plato"])
         st.write(f"**Código Ficha:** `{pi['ee_codplato']}`  |  **Gramaje Ración:** `{pi['ee_peso']} g`")
         
-        # Renderizado visual de alérgenos con etiquetas
         alerg_raw = str(pi.get("ee_alergias", "")).strip()
         if alerg_raw and alerg_raw.lower() not in ["nan", "none", "ninguno", ""]:
             tags_html = "".join([f'<span class="tag-alerg">⚠️ {a.strip()}</span>' for a in alerg_raw.split(",") if a.strip()])
@@ -111,7 +114,6 @@ def render_etiquetas_in_situ(df_res, fechas_sel):
     linea_filtro = c1.radio("Filtrar Línea de Impresión:", ["Línea Fría", "Línea Caliente"], horizontal=True)
     
     cod_lin = "FRÍA" if "Fría" in linea_filtro else "CALIENTE"
-    # Compatibilidad por si en alguna fila viene sin tilde
     df_et = df_res[df_res["Linea"].str.replace("Í", "I") == cod_lin.replace("Í", "I")].copy()
     
     f_elab = min(fechas_sel) if fechas_sel else datetime.now().date()
@@ -169,4 +171,3 @@ def render_etiquetas_in_situ(df_res, fechas_sel):
             file_name=f"Etiquetas_Gava_{cod_lin}_{f_elab.strftime('%Y%m%d')}.pdf",
             mime="application/pdf"
         )
-

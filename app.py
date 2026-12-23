@@ -9,6 +9,7 @@ from utilidades import exportar_excel_bytes
 from finanzas import render_compras, render_inventario, render_escandallos, render_costes, render_cuenta_explotacion
 from operaciones import render_planificacion_mensual, render_dietas_especificas, render_recetas_y_ranking, render_etiquetas_in_situ
 from vistas import render_calidad_appcc
+from nube import guardar_hoja_nube
 
 st.set_page_config(page_title="GavaChef Enterprise ERP", layout="wide", initial_sidebar_state="expanded")
 aplicar_estilos()
@@ -167,12 +168,19 @@ elif modulo == "Cuenta de Explotación":
 elif modulo == "Calidad y APPCC":
     render_calidad_appcc(df_res)
 elif modulo == "Centros y Rutas":
-    st.info("💡 Puedes editar directamente las celdas de la tabla. Los cambios se mantendrán durante tu sesión.")
-    df_editado = st.data_editor(st.session_state["df_centros"], use_container_width=True, hide_index=True)
+    st.info("💡 Edita las celdas y pulsa 'Guardar Centros en Google Sheets' para sincronizar en la nube.")
+    df_editado = st.data_editor(st.session_state["df_centros"], use_container_width=True, hide_index=True, num_rows="dynamic")
     st.session_state["df_centros"] = df_editado
-    st.download_button(
-        "⬇️ Descargar centros.xlsx Actualizado",
-        data=exportar_excel_bytes({"Centros": df_editado}),
-        file_name="centros.xlsx",
-        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    )
+    
+    c1, c2 = st.columns(2)
+    with c1:
+        if st.button("💾 Guardar Centros en Google Sheets", type="primary"):
+            if guardar_hoja_nube("Centros", df_editado):
+                st.success("✅ Centros guardados correctamente en Google Sheets.")
+    with c2:
+        st.download_button(
+            "⬇️ Descargar centros.xlsx Actualizado",
+            data=exportar_excel_bytes({"Centros": df_editado}),
+            file_name="centros.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )

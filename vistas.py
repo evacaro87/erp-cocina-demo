@@ -1,5 +1,6 @@
 import streamlit as st
 import pandas as pd
+from nube import leer_hoja_nube, guardar_hoja_nube
 
 def render_calidad_appcc(df_res: pd.DataFrame):
     st.markdown("### Control Sanitario, Trazabilidad y Registros APPCC")
@@ -21,7 +22,7 @@ def render_calidad_appcc(df_res: pd.DataFrame):
         
     with t2:
         st.markdown("**Registro de temperaturas de cámaras frigoríficas (Límites: Refrigeración 0-4°C | Congelación <= -18°C):**")
-        df_camaras = pd.DataFrame([
+        df_camaras_base = pd.DataFrame([
             {"Equipo": "01 Almacén Seco", "Temp_C": 18.5, "Limite_Max_C": 22.0, "Correcto": True},
             {"Equipo": "02 Cámara Frutas y Verduras", "Temp_C": 4.2, "Limite_Max_C": 6.0, "Correcto": True},
             {"Equipo": "03 Cámara Carnes y Lácteos", "Temp_C": 2.4, "Limite_Max_C": 4.0, "Correcto": True},
@@ -29,7 +30,12 @@ def render_calidad_appcc(df_res: pd.DataFrame):
             {"Equipo": "05 Congelador 2", "Temp_C": -20.1, "Limite_Max_C": -18.0, "Correcto": True},
             {"Equipo": "06 Cuarto Frío / Emplatado", "Temp_C": 10.5, "Limite_Max_C": 12.0, "Correcto": True},
         ])
-        st.data_editor(df_camaras, use_container_width=True, hide_index=True)
+        df_camaras = leer_hoja_nube("APPCC_Camaras", df_camaras_base)
+        df_camaras_edit = st.data_editor(df_camaras, use_container_width=True, hide_index=True)
+        
+        if st.button("💾 Guardar Temperaturas en Google Sheets", type="primary"):
+            if guardar_hoja_nube("APPCC_Camaras", df_camaras_edit):
+                st.success("✅ Temperaturas guardadas correctamente en Google Sheets.")
         
     with t3:
         st.markdown("**Control de compuestos polares en aceites de fritura (Límite legal máximo: 25% TPM):**")
