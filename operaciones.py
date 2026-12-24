@@ -26,22 +26,7 @@ def render_planificacion_mensual(platos_list):
         p1 = platos_list[(i * 2) % len(platos_list)]
         p2 = platos_list[(i * 2 + 1) % len(platos_list)]
         with cols[i]:
-            st.markdown(f"""
-            <div class="menu-day-card">
-                <strong>{dia} ({sem})</strong>
-                <hr style="margin:6px 0; border-color:#E2E8F0;">
-                <div style="font-size:0.78rem; min-height:54px;">
-                    <strong>1º:</strong> {p1[:42]}{'...' if len(p1)>42 else ''}<br>
-                    <span style="color:#16A34A; font-weight:600;">{0.48*mult:.2f} €</span>
-                </div>
-                <div style="font-size:0.78rem; min-height:54px; margin-top:6px;">
-                    <strong>2º:</strong> {p2[:42]}{'...' if len(p2)>42 else ''}<br>
-                    <span style="color:#16A34A; font-weight:600;">{0.76*mult:.2f} €</span>
-                </div>
-                <hr style="margin:6px 0; border-color:#E2E8F0;">
-                <div style="font-weight:700; font-size:0.85rem; color:#0F172A;">Total Menú: {1.46*mult:.2f} €</div>
-            </div>
-            """, unsafe_allow_html=True)
+            st.markdown(f'<div class="menu-day-card"><strong>{dia} ({sem})</strong><hr style="margin:6px 0; border-color:#E2E8F0;"><div style="font-size:0.78rem; min-height:54px;"><strong>1º:</strong> {p1[:42]}{"..." if len(p1)>42 else ""}<br><span style="color:#16A34A; font-weight:600;">{0.48*mult:.2f} €</span></div><div style="font-size:0.78rem; min-height:54px; margin-top:6px;"><strong>2º:</strong> {p2[:42]}{"..." if len(p2)>42 else ""}<br><span style="color:#16A34A; font-weight:600;">{0.76*mult:.2f} €</span></div><hr style="margin:6px 0; border-color:#E2E8F0;"><div style="font-weight:700; font-size:0.85rem; color:#0F172A;">Total Menú: {1.46*mult:.2f} €</div></div>', unsafe_allow_html=True)
 
 def render_dietas_especificas(df_c, platos_list):
     st.markdown("### Gestión de Dietas Específicas (Producción Diaria y Asignación Fija)")
@@ -62,14 +47,7 @@ def render_dietas_especificas(df_c, platos_list):
         st.dataframe(df_act, use_container_width=True, hide_index=True)
     with t2:
         st.info("💡 Modifica las raciones fijas o el plato asignado y pulsa el botón para guardar en Google Sheets.")
-        st.session_state.dietas_maestro = st.data_editor(
-            st.session_state.dietas_maestro,
-            column_config={
-                "Plato_Asignado": st.column_config.SelectboxColumn("Plato Asignado", options=platos_list, width="large"),
-                "Raciones_Fijas": st.column_config.NumberColumn("Raciones Fijas", min_value=0, max_value=100, step=1)
-            },
-            use_container_width=True, hide_index=True
-        )
+        st.session_state.dietas_maestro = st.data_editor(st.session_state.dietas_maestro, column_config={"Plato_Asignado": st.column_config.SelectboxColumn("Plato Asignado", options=platos_list, width="large"), "Raciones_Fijas": st.column_config.NumberColumn("Raciones Fijas", min_value=0, max_value=100, step=1)}, use_container_width=True, hide_index=True)
         if st.button("💾 Guardar Dietas en Google Sheets", type="primary"):
             if guardar_hoja_nube("Dietas", st.session_state.dietas_maestro):
                 st.success("✅ Dietas guardadas correctamente en Google Sheets.")
@@ -93,80 +71,42 @@ def render_recetas_y_ranking(df_p):
     with col_d:
         st.subheader(pi["ee_plato"])
         st.write(f"**Código Ficha:** `{pi['ee_codplato']}`  |  **Gramaje Ración:** `{pi['ee_peso']} g`")
-        
-        alerg_raw = str(pi.get("ee_alergias", "")).strip()
-        if alerg_raw and alerg_raw.lower() not in ["nan", "none", "ninguno", ""]:
-            tags_html = "".join([f'<span class="tag-alerg">⚠️ {a.strip()}</span>' for a in alerg_raw.split(",") if a.strip()])
-            st.markdown(f"**Alérgenos declarados:**<br>{tags_html}", unsafe_allow_html=True)
+        alerg = str(pi.get("ee_alergias", "")).strip()
+        if alerg and alerg.lower() not in ["nan", "none", "ninguno", ""]:
+            tags = "".join([f'<span class="tag-alerg">⚠️ {a.strip()}</span>' for a in alerg.split(",") if a.strip()])
+            st.markdown(f"**Alérgenos declarados:**<br>{tags}", unsafe_allow_html=True)
         else:
             st.markdown('<span style="background:#DCFCE7; color:#166534; padding:3px 10px; border-radius:4px; font-size:0.75rem; font-weight:600;">✅ Sin alérgenos obligatorios declarados</span>', unsafe_allow_html=True)
-            
         st.markdown("---")
         st.markdown("**Composición y Porcentajes de Fórmula:**")
         for ing in str(pi["ee_ingredientes"]).split("--"):
-            if ing.strip():
-                st.write("• " + ing.strip())
+            if ing.strip(): st.write("• " + ing.strip())
 
 def render_etiquetas_in_situ(df_res, fechas_sel):
     st.markdown("### Estación de Termosellado (100x120 mm) · Ajuste Dinámico de Capacidad por Plato")
     c1, c2 = st.columns(2)
-    linea_filtro = c1.radio("Filtrar Línea de Impresión:", ["Línea Fría", "Línea Caliente"], horizontal=True)
-    
-    cod_lin = "FRÍA" if "Fría" in linea_filtro else "CALIENTE"
+    lin_f = c1.radio("Filtrar Línea de Impresión:", ["Línea Fría", "Línea Caliente"], horizontal=True)
+    cod_lin = "FRÍA" if "Fría" in lin_f else "CALIENTE"
     df_et = df_res[df_res["Linea"].str.replace("Í", "I") == cod_lin.replace("Í", "I")].copy()
-    
     f_elab = min(fechas_sel) if fechas_sel else datetime.now().date()
-    f_cad_dt = f_elab + timedelta(days=7) if "Fría" in linea_filtro else f_elab
-    regla_cad = "+7 días (Abatimiento < 3°C)" if "Fría" in linea_filtro else "Consumo en el día (> 65°C)"
-    c2.info(f"📅 **Elaboración:** {f_elab.strftime('%d/%m/%Y')} · **Caducidad:** {f_cad_dt.strftime('%d/%m/%Y')} ({regla_cad})")
+    f_cad = f_elab + timedelta(days=7) if "Fría" in lin_f else f_elab
+    c2.info(f"📅 **Elaboración:** {f_elab.strftime('%d/%m/%Y')} · **Caducidad:** {f_cad.strftime('%d/%m/%Y')} ({'+7 días (Abatimiento < 3°C)' if 'Fría' in lin_f else 'Consumo en el día (> 65°C)'})")
 
     if df_et.empty:
         st.warning("No hay producción asignada para esta línea en los filtros actuales.")
         return
 
     df_agrup = df_et.groupby(["Plato", "Cod_Plato", "Lote"], as_index=False).agg({"Comensales": "sum", "Total_Kg": "sum"})
-    df_agrup["Capacidad_Barqueta_Kg"] = [
-        1.8 if any(x in p.lower() for x in ["sopa", "crema", "caldo"]) else (2.4 if "pollo" in p.lower() else 3.2)
-        for p in df_agrup["Plato"]
-    ]
-    
-    st.markdown("**Ajusta in situ los kilos que caben por barqueta según la densidad del plato:**")
-    df_ajustado = st.data_editor(
-        df_agrup,
-        column_config={
-            "Capacidad_Barqueta_Kg": st.column_config.NumberColumn("Kg por Barqueta (Editable)", min_value=0.2, max_value=10.0, step=0.2),
-            "Total_Kg": st.column_config.NumberColumn("Total Kg", disabled=True),
-            "Comensales": st.column_config.NumberColumn("Raciones", disabled=True),
-        },
-        use_container_width=True, hide_index=True
-    )
-    df_ajustado["Etiquetas_A_Imprimir"] = [max(1, math.ceil(r["Total_Kg"] / r["Capacidad_Barqueta_Kg"])) for _, r in df_ajustado.iterrows()]
-    st.metric("Total Etiquetas Calculadas tras Ajuste", int(df_ajustado["Etiquetas_A_Imprimir"].sum()))
+    df_agrup["Capacidad_Barqueta_Kg"] = [1.8 if any(x in p.lower() for x in ["sopa", "crema", "caldo"]) else (2.4 if "pollo" in p.lower() else 3.2) for p in df_agrup["Plato"]]
+    df_aj = st.data_editor(df_agrup, column_config={"Capacidad_Barqueta_Kg": st.column_config.NumberColumn("Kg por Barqueta (Editable)", min_value=0.2, max_value=10.0, step=0.2), "Total_Kg": st.column_config.NumberColumn("Total Kg", disabled=True), "Comensales": st.column_config.NumberColumn("Raciones", disabled=True)}, use_container_width=True, hide_index=True)
+    df_aj["Etiquetas_A_Imprimir"] = [max(1, math.ceil(r["Total_Kg"] / r["Capacidad_Barqueta_Kg"])) for _, r in df_aj.iterrows()]
+    st.metric("Total Etiquetas Calculadas tras Ajuste", int(df_aj["Etiquetas_A_Imprimir"].sum()))
 
     if st.button("🖨️ Generar PDF Oficial (100x120 mm)", type="primary"):
         pdf = EtiquetaCocinaGava()
-        f_cad_str = f_cad_dt.strftime("%d-%m-%Y")
-        es_fria_bool = "Fría" in linea_filtro
-        
-        for _, r in df_ajustado.iterrows():
+        for _, r in df_aj.iterrows():
             tot_b = int(r["Etiquetas_A_Imprimir"])
             peso_b = round(r["Total_Kg"] / tot_b, 2)
             for b in range(1, tot_b + 1):
-                pdf.dibujar({
-                    "centro": "VARIOS / RUTA",
-                    "poblacion": "GAVÀ",
-                    "plato": r["Plato"],
-                    "ingredientes": "Ver ficha técnica oficial",
-                    "peso_bandeja": f"{peso_b:.2f}",
-                    "fecha_cad": f_cad_str,
-                    "lote": r["Lote"],
-                    "num_actual": b,
-                    "num_total": tot_b
-                }, es_fria_bool)
-                
-        st.download_button(
-            "⬇️ Descargar Rollo Etiquetas PDF",
-            data=bytes(pdf.output()),
-            file_name=f"Etiquetas_Gava_{cod_lin}_{f_elab.strftime('%Y%m%d')}.pdf",
-            mime="application/pdf"
-        )
+                pdf.dibujar({"centro": "VARIOS / RUTA", "poblacion": "GAVÀ", "plato": r["Plato"], "ingredientes": "Ver ficha técnica oficial", "peso_bandeja": f"{peso_b:.2f}", "fecha_cad": f_cad.strftime("%d-%m-%Y"), "lote": r["Lote"], "num_actual": b, "num_total": tot_b}, "Fría" in lin_f)
+        st.download_button("⬇️ Descargar Rollo Etiquetas PDF", data=bytes(pdf.output()), file_name=f"Etiquetas_Gava_{cod_lin}_{f_elab.strftime('%Y%m%d')}.pdf", mime="application/pdf")
