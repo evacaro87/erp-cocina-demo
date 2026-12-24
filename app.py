@@ -7,7 +7,7 @@ from estilos import aplicar_estilos
 from datos import cargar_maestros, generar_necesidades_compra_df
 from utilidades import exportar_excel_bytes
 from finanzas import render_pedidos, render_compras, render_inventario, render_escandallos, render_costes, render_cuenta_explotacion
-from operaciones import render_planificacion_mensual, render_dietas_especificas, render_recetas_y_ranking, render_etiquetas_in_situ
+from operaciones import render_planificacion_mensual, render_dietas_especificas, render_recetas_y_ranking, render_etiquetas_in_situ, render_produccion_completa
 from vistas import render_calidad_appcc, render_albaranes
 from nube import guardar_hoja_nube, leer_hoja_nube
 
@@ -35,37 +35,55 @@ def formatear_fecha_es(d: date) -> str:
 @st.cache_data
 def calcular_produccion(df_centros: pd.DataFrame, df_platos: pd.DataFrame, fechas: tuple) -> pd.DataFrame:
     fechas_ord = sorted(fechas)
-    mult_dias = len(fechas_ord)
-    lote_fecha = fechas_ord[0].strftime('%y%m%d')
     platos = df_platos["ee_plato"].tolist()
     
     res_prod = []
-    for idx, r in df_centros.iterrows():
-        plato_asig = platos[idx % len(platos)]
-        ip = df_platos[df_platos["ee_plato"] == plato_asig].iloc[0]
-        pg = float(ip["ee_peso"]) if pd.notna(ip["ee_peso"]) and float(ip["ee_peso"]) > 0 else 220.0
-        com = (45 if "guarderia" in str(r["tipo"]).lower() else 55) * mult_dias
-        kg = round((com * pg) / 1000, 2)
-        es_f = "fria" in str(r["tipo de linea"]).lower()
-        
-        res_prod.append({
-            "Centro": r["Centros"],
-            "Comarca": r["Poblacion"],
-            "Tipologia": r["tipo"],
-            "Ruta": r["Ruta"],
-            "Linea": "FRIA" if es_f else "CALIENTE",
-            "Plato": plato_asig,
-            "Cod_Plato": ip["ee_codplato"],
-            "Comensales": com,
-            "Total_Kg": kg,
-            "Lote": f"L{lote_fecha}-{ip['ee_codplato']}"
-        })
+    for f_consumo in fechas_ord:
+        for idx, r in df_centros.iterrows():
+            plato_asig = platos[(idx + f_consumo.weekday()) % len(platos)]
+            ip = df_platos[df_platos["ee_plato"] == plato_asig].iloc[0]
+            pg = float(ip["ee_peso"]) if pd.notna(ip["ee_peso"]) and float(ip["ee_peso"]) > 0 else 220.0
+            com = 45 if "guarderia" in str(r["tipo"]).lower() else 55
+            kg = round((com * pg) / 1000, 2)
+            es_f = "fria" in str(r["tipo de linea"]).lower()
+
+            if es_f:
+                f_cocinado = f_consumo - timedelta(days=2)
+                f_reparto = f_consumo - timedelta(days=1)
+                f_recepcion = f_cocinado - timedelta(days=1)
+                f_pedido = f_recepcion - timedelta(days=1)
+            else:
+                f_cocinado = f_consumo
+                f_reparto = f_consumo
+                f_recepcion = f_consumo - timedelta(days=1)
+                f_pedido = f_consumo - timedelta(days=2)
+
+            lote_coc = f_cocinado.strftime('%y%m%d')
+            res_prod.append({
+                "Fecha_Consumo": f_consumo.strftime('%d/%m/%Y'),
+                "Dia_Consumo": DIAS_ES[f_consumo.weekday()],
+                "Linea": "FRIA" if es_f else "CALIENTE",
+                "Cocinado_Envasado": f"{f_cocinado.strftime('%d/%m/%Y')} ({DIAS_ES[f_cocinado.weekday()]})",
+                "Fecha_Cocinado_ISO": f_cocinado.strftime('%Y-%m-%d'),
+                "Fecha_Reparto": f"{f_reparto.strftime('%d/%m/%Y')} ({DIAS_ES[f_reparto.weekday()]})",
+                "Recepcion_Genero": f"{f_recepcion.strftime('%d/%m/%Y')} ({DIAS_ES[f_recepcion.weekday()]})",
+                "Limite_Pedido_12h": f"{f_pedido.strftime('%d/%m/%Y')} <12:00h",
+                "Centro": r["Centros"],
+                "Comarca": r["Poblacion"],
+                "Tipologia": r["tipo"],
+                "Ruta": r["Ruta"],
+                "Plato": plato_asig,
+                "Cod_Plato": ip["ee_codplato"],
+                "Comensales": com,
+                "Total_Kg": kg,
+                "Lote": f"L{lote_coc}-{ip['ee_codplato']}"
+            })
     return pd.DataFrame(res_prod)
 
 with st.sidebar:
     st.markdown(
         '<div class="brand-box"><p class="brand-title">GAVACHEF ERP</p>'
-        '<p class="brand-sub">Unidad Central Gava - v7.2</p></div>',
+        '<p class="brand-sub">Unidad Central Gava - v7.3</p></div>',
         unsafe_allow_html=True
     )
     modulo = option_menu(
@@ -115,7 +133,7 @@ modulos_con_calendario = [
 
 if modulo in modulos_con_calendario:
     fechas_sel = st.multiselect(
-        "Calendario Anual de Operaciones (Selecciona 1 dia o manten pulsado CTRL para varios dias):",
+        "Calendario de Fecha de Consumo del Cliente (Selecciona 1 dia o manten pulsado CTRL para varios dias):",
         options=dias_anuales,
         default=[hoy],
         format_func=formatear_fecha_es
@@ -136,15 +154,15 @@ if modulo == "Dashboard":
     kg_compra_dia = df_nec_dash["Kg_A_Comprar_Con_Merma"].sum() if not df_nec_dash.empty else 0.0
 
     k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Dias Seleccionados", f"{mult_dias} dia(s)", f"Inicio: {fecha_inicio_str}")
-    k2.metric("Menus a Producir", f"{int(df_res['Comensales'].sum()):,}".replace(",", "."), f"{len(df_res)} centros activos")
-    k3.metric("Produccion Cocina", f"{df_res['Total_Kg'].sum():,.1f} kg", f"Caliente: {df_res[df_res['Linea']=='CALIENTE']['Total_Kg'].sum():,.1f} kg")
+    k1.metric("Dias Consumo Seleccionados", f"{mult_dias} dia(s)", f"Inicio: {fecha_inicio_str}")
+    k2.metric("Menus a Producir", f"{int(df_res['Comensales'].sum()):,}".replace(",", "."), f"{df_res['Centro'].nunique()} centros activos")
+    k3.metric("Produccion Cocina", f"{df_res['Total_Kg'].sum():,.1f} kg", f"Caliente: {df_res[df_res['Linea']=='CALIENTE']['Total_Kg'].sum():,.1f} kg | Fria: {df_res[df_res['Linea']=='FRIA']['Total_Kg'].sum():,.1f} kg")
     k4.metric("Pedido Materia Prima", f"{kg_compra_dia:,.1f} kg", f"Estimado: {coste_compra_dia:,.2f} EUR")
 
     st.markdown("---")
     c1, c2 = st.columns(2)
     with c1:
-        st.markdown("#### Reparto por Rutas (Kg Totales)")
+        st.markdown("#### Reparto por Rutas y Lineas (Kg Totales)")
         df_rutas_res = df_res.groupby(["Ruta", "Linea"], as_index=False)[["Comensales", "Total_Kg"]].sum()
         st.dataframe(df_rutas_res, use_container_width=True, hide_index=True)
     with c2:
@@ -157,30 +175,7 @@ if modulo == "Dashboard":
             st.info("Aun no hay albaranes registrados en la nube.")
 
 elif modulo == "Produccion":
-    k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Dias en Produccion", f"{mult_dias} dia(s)", f"Fecha: {fecha_inicio_str}")
-    k2.metric("Menus Acumulados", f"{int(df_res['Comensales'].sum()):,}".replace(",", "."))
-    k3.metric("Produccion Total (Kg)", f"{df_res['Total_Kg'].sum():,.1f} kg")
-    k4.metric("Centros Activos", len(df_res))
-
-    hojas_rutas = {"Produccion_Global": df_res}
-    for ruta, grupo in df_res.groupby("Ruta"):
-        hojas_rutas[str(ruta)] = grupo.sort_values(["Linea", "Centro"])
-    excel_rutas = exportar_excel_bytes(hojas_rutas)
-    st.download_button(
-        "Descargar Hojas de Ruta y Reparto en Excel (Agrupado por Ruta)",
-        data=excel_rutas,
-        file_name=f"Hojas_Ruta_GavaChef_{sorted(fechas_sel)[0].strftime('%Y%m%d')}.xlsx",
-        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        type="primary"
-    )
-    
-    t1, t2 = st.tabs(["Linea Caliente", "Linea Fria"])
-    with t1:
-        st.dataframe(df_res[df_res["Linea"] == "CALIENTE"], use_container_width=True, hide_index=True)
-    with t2:
-        st.dataframe(df_res[df_res["Linea"] == "FRIA"], use_container_width=True, hide_index=True)
-
+    render_produccion_completa(df_res, sorted(fechas_sel))
 elif modulo == "Planificacion Mensual Menus":
     render_planificacion_mensual(platos_list)
 elif modulo == "Dietas Especificas":
