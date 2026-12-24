@@ -1,10 +1,16 @@
 import streamlit as st
 import pandas as pd
-from nube import leer_hoja_nube, guardar_hoja_nube
+from nube import leer_hoja_nube, guardar_hoja_nube, registrar_historico_appcc
 
 def render_calidad_appcc(df_res: pd.DataFrame):
     st.markdown("### Control Sanitario, Trazabilidad y Registros APPCC")
-    t1, t2, t3, t4 = st.tabs(["🔍 Trazabilidad y Lotes", "❄️ Control de Cámaras", "🍟 Aceites Fritura (TPM)", "🧼 Limpieza y Desinfección"])
+    t1, t2, t3, t4, t5 = st.tabs([
+        "🔍 Trazabilidad y Lotes",
+        "❄️ Control de Cámaras",
+        "🍟 Aceites Fritura (TPM)",
+        "🧼 Limpieza y Desinfección",
+        "📜 Histórico Auditoría"
+    ])
     
     with t1:
         st.markdown("**Registro diario de lotes producidos y expedidos por ruta:**")
@@ -12,7 +18,7 @@ def render_calidad_appcc(df_res: pd.DataFrame):
         st.file_uploader("📎 Adjuntar Certificado Analítico o Albarán de Lote:", type=["pdf", "jpg", "png"])
         
     with t2:
-        st.markdown("**Registro de temperaturas de cámaras frigoríficas (Límites: Refrigeración 0-4°C | Congelación <= -18°C):**")
+        st.markdown("**Registro de temperaturas de cámaras frigoríficas (Refrigeración 0-4°C | Congelación <= -18°C):**")
         df_cam_base = pd.DataFrame([
             {"Equipo": "01 Almacén Seco", "Temp_C": 18.5, "Limite_Max_C": 22.0, "Correcto": True},
             {"Equipo": "02 Cámara Frutas y Verduras", "Temp_C": 4.2, "Limite_Max_C": 6.0, "Correcto": True},
@@ -23,9 +29,10 @@ def render_calidad_appcc(df_res: pd.DataFrame):
         ])
         df_cam = leer_hoja_nube("APPCC_Camaras", df_cam_base)
         df_cam_edit = st.data_editor(df_cam, use_container_width=True, hide_index=True)
-        if st.button("💾 Guardar Temperaturas en Google Sheets", type="primary"):
+        if st.button("💾 Guardar Temperaturas + Sellar Histórico", type="primary"):
             if guardar_hoja_nube("APPCC_Camaras", df_cam_edit):
-                st.success("✅ Temperaturas guardadas correctamente en Google Sheets.")
+                registrar_historico_appcc("Cámaras", df_cam_edit)
+                st.success("✅ Temperaturas guardadas y selladas con fecha/hora en el histórico.")
         
     with t3:
         st.markdown("**Control de compuestos polares en aceites de fritura (Límite legal máximo: 25% TPM):**")
@@ -35,9 +42,10 @@ def render_calidad_appcc(df_res: pd.DataFrame):
         ])
         df_ac = leer_hoja_nube("APPCC_Aceites", df_ac_base)
         df_ac_edit = st.data_editor(df_ac, use_container_width=True, hide_index=True)
-        if st.button("💾 Guardar Aceites en Google Sheets", type="primary"):
+        if st.button("💾 Guardar Aceites + Sellar Histórico", type="primary"):
             if guardar_hoja_nube("APPCC_Aceites", df_ac_edit):
-                st.success("✅ Control de aceites guardado correctamente en Google Sheets.")
+                registrar_historico_appcc("Aceites TPM", df_ac_edit)
+                st.success("✅ Control de aceites guardado y sellado con fecha/hora.")
         
     with t4:
         st.markdown("**Checklist diario de limpieza y desinfección por partidas (Plan L+D):**")
@@ -45,6 +53,15 @@ def render_calidad_appcc(df_res: pd.DataFrame):
         df_limp_base = pd.DataFrame([{"Partida / Zona": z, "Limpio_Desinfectado": True, "Operario": "Turno Mañana"} for z in zonas])
         df_limp = leer_hoja_nube("APPCC_Limpieza", df_limp_base)
         df_limp_edit = st.data_editor(df_limp, use_container_width=True, hide_index=True)
-        if st.button("💾 Guardar Limpieza en Google Sheets", type="primary"):
+        if st.button("💾 Guardar Limpieza + Sellar Histórico", type="primary"):
             if guardar_hoja_nube("APPCC_Limpieza", df_limp_edit):
-                st.success("✅ Registro de limpieza guardado correctamente en Google Sheets.")
+                registrar_historico_appcc("Limpieza L+D", df_limp_edit)
+                st.success("✅ Limpieza guardada y sellada con fecha/hora.")
+
+    with t5:
+        st.markdown("**Registro histórico inalterable para Inspección Sanitaria:**")
+        df_hist = leer_hoja_nube("APPCC_Historico", pd.DataFrame())
+        if df_hist.empty:
+            st.info("Aún no hay registros sellados. Pulsa guardar en Cámaras, Aceites o Limpieza para crear el primer sello.")
+        else:
+            st.dataframe(df_hist.iloc[::-1], use_container_width=True, hide_index=True)
