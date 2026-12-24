@@ -21,12 +21,12 @@ def _analizar_albaran_ia(archivo_bytes: bytes, mime_type: str, df_compra: pd.Dat
         from google import genai
         from google.genai import types
     except ImportError:
-        st.error("Falta añadir google-genai en requirements.txt.")
+        st.error("Falta anadir google-genai en requirements.txt.")
         return pd.DataFrame()
 
     api_key = st.secrets.get("GEMINI_API_KEY", "")
     if not api_key:
-        st.warning("Añade GEMINI_API_KEY en Settings > Secrets de Streamlit Cloud para activar el escaner.")
+        st.warning("Anade GEMINI_API_KEY en Settings > Secrets de Streamlit Cloud para activar el escaner.")
         return pd.DataFrame()
 
     client = genai.Client(api_key=api_key)
@@ -180,3 +180,9 @@ def render_calidad_appcc(df_res: pd.DataFrame, df_p: pd.DataFrame = None):
         zonas = ["Almacen Seco", "Congeladores", "Camara Frutas", "Camara Carnes", "Cuarto Frio", "Cocina Caliente", "Zona Emplatado", "Abatidores", "Tren de Envasado"]
         df_limp_base = pd.DataFrame([{"Partida / Zona": z, "Limpio_Desinfectado": True, "Operario": "Turno Manana"} for z in zonas])
         df_limp = leer_hoja_nube("APPCC_Limpieza", df_limp_base)
+        df_limp_edit = st.data_editor(df_limp, use_container_width=True, hide_index=True)
+        if st.button("Guardar Limpieza + Sellar Historico", type="primary"):
+            if guardar_hoja_nube("APPCC_Limpieza", df_limp_edit):
+                registrar_historico_appcc("Limpieza", df_limp_edit)
+                st.success("Limpieza guardada correctamente.")
+
