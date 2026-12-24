@@ -54,29 +54,35 @@ def _analizar_albaran_ia(archivo_bytes: bytes, mime_type: str, df_compra: pd.Dat
     df_ext.insert(0, "Fecha_Recepcion", hoy_str)
     df_ext["Temp_Recepcion_C"] = 3.0
     df_ext["Cantidad_Pedida_Kg"] = 0.0
-    df_ext["Verificacion_Pedido"] = "No en lista compra"
+    df_ext["Verificacion_Pedido"] = "No en pedido"
 
-    if df_compra is not None and not df_compra.empty:
+    df_pedidos_nube = leer_hoja_nube("Pedidos_Diarios", pd.DataFrame())
+    df_ref = df_pedidos_nube if (not df_pedidos_nube.empty and "Ingrediente" in df_pedidos_nube.columns and "Kg_A_Comprar_Con_Merma" in df_pedidos_nube.columns) else df_compra
+
+    if df_ref is not None and not df_ref.empty:
         for idx, r in df_ext.iterrows():
             prod_alb = str(r["Producto"]).lower()
             palabras = [w for w in prod_alb.split() if len(w) > 3]
-            match = df_compra[df_compra["Ingrediente"].str.lower().apply(lambda x: any(w in x for w in palabras))]
+            match = df_ref[df_ref["Ingrediente"].str.lower().apply(lambda x: any(w in x for w in palabras))]
             if not match.empty:
-                kg_ped = float(match["Kg_A_Comprar_Con_Merma"].sum())
+                kg_ped = float(pd.to_numeric(match["Kg_A_Comprar_Con_Merma"], errors="coerce").sum())
                 kg_rec = float(r.get("Cantidad_Recibida_Kg", 0))
                 df_ext.at[idx, "Cantidad_Pedida_Kg"] = round(kg_ped, 2)
-                if kg_rec >= kg_ped * 0.95:
-                    df_ext.at[idx, "Verificacion_Pedido"] = "Cantidad OK"
+                dif = round(kg_rec - kg_ped, 2)
+                if kg_rec < kg_ped * 0.95:
+                    df_ext.at[idx, "Verificacion_Pedido"] = f"Faltan {abs(dif)} kg"
+                elif kg_rec > kg_ped * 1.05:
+                    df_ext.at[idx, "Verificacion_Pedido"] = f"Sobran {dif} kg"
                 else:
-                    df_ext.at[idx, "Verificacion_Pedido"] = f"Faltan {round(kg_ped - kg_rec, 2)} kg"
+                    df_ext.at[idx, "Verificacion_Pedido"] = "Cantidad OK"
     return df_ext
 
 def _bloque_escaner_y_historico_albaranes(df_res: pd.DataFrame, df_p: pd.DataFrame = None):
-    st.markdown("#### 1. Escaner Inteligente de Albaranes y Cotejo contra Lista de Compra")
+    st.markdown("#### 1. Escaner Inteligente de Albaranes y Cotejo contra Pedidos")
     foto_alb = st.file_uploader("Sube foto o PDF del albaran para extraer lotes y verificar cantidades:", type=["jpg", "jpeg", "png", "pdf"])
     
     if foto_alb is not None:
-        if st.button("Analizar Albaran y Cotejar con Lista de Compra", type="primary"):
+        if st.button("Analizar Albaran y Cotejar con Pedidos", type="primary"):
             with st.spinner("Leyendo productos, lotes y comparando con pedidos..."):
                 df_compra_ref = pd.DataFrame()
                 if df_p is not None:
@@ -92,7 +98,7 @@ def _bloque_escaner_y_historico_albaranes(df_res: pd.DataFrame, df_p: pd.DataFra
             st.session_state["albaran_escaneado"],
             column_config={
                 "Temp_Recepcion_C": st.column_config.NumberColumn("Temp. Recepcion (C)", min_value=-25.0, max_value=30.0, step=0.1),
-                "Verificacion_Pedido": st.column_config.TextColumn("Cotejo Compra", disabled=True),
+                "Verificacion_Pedido": st.column_config.TextColumn("Cotejo Pedido", disabled=True),
             },
             use_container_width=True,
             hide_index=True
@@ -174,8 +180,3 @@ def render_calidad_appcc(df_res: pd.DataFrame, df_p: pd.DataFrame = None):
         zonas = ["Almacen Seco", "Congeladores", "Camara Frutas", "Camara Carnes", "Cuarto Frio", "Cocina Caliente", "Zona Emplatado", "Abatidores", "Tren de Envasado"]
         df_limp_base = pd.DataFrame([{"Partida / Zona": z, "Limpio_Desinfectado": True, "Operario": "Turno Manana"} for z in zonas])
         df_limp = leer_hoja_nube("APPCC_Limpieza", df_limp_base)
-        df_limp_edit = st.data_editor(df_limp, use_container_width=True, hide_index=True)
-        if st.button("Guardar Limpieza + Sellar Historico", type="primary"):
-            if guardar_hoja_nube("APPCC_Limpieza", df_limp_edit):
-                registrar_historico_appcc("Limpieza", df_limp_edit)
-                st.success("Limpieza guardada correctamente.")
