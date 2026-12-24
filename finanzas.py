@@ -7,19 +7,21 @@ from datos import (
     inventario_5_secciones_df,
     calcular_escandallo_plato,
     generar_necesidades_compra_df,
-
 )
+from nube import leer_hoja_nube, guardar_hoja_nube
 
 def render_compras(df_res: pd.DataFrame = None, df_p: pd.DataFrame = None):
     st.markdown("### Gestión de Compras, Necesidades de Producción y Tarifas")
-    df_cat = catalogo_proveedores_df(df_p).copy()
+    df_cat_base = catalogo_proveedores_df(df_p).copy()
+    df_cat = leer_hoja_nube("Tarifas_Proveedores", df_cat_base).copy()
+
     min_precios = df_cat.groupby("Producto")["Precio_Kg_EUR"].transform("min")
     df_cat["Mejor_Precio"] = df_cat["Precio_Kg_EUR"] == min_precios
 
     t1, t2, t3 = st.tabs([
         "🛒 Lista de Compra (Según Producción)",
         "🔍 Comparativa Multi-Proveedor",
-        "📥 Plantilla Tarifas Reales (Excel)"
+        "📥 Tarifas Reales (Editable en la Nube)"
     ])
 
     with t1:
@@ -62,21 +64,31 @@ def render_compras(df_res: pd.DataFrame = None, df_p: pd.DataFrame = None):
         )
 
     with t3:
-        st.info("💡 **¿Quieres que los costes sean 100% reales?** Descarga este Excel con todos los ingredientes extraídos de tu `platos.xlsx`, rellena tus precios reales por kilo y súbelo a tu repositorio de GitHub con el nombre **`tarifas_proveedores.xlsx`**.")
-        df_plantilla = df_cat[["Producto", "Proveedor", "Formato_Compra", "Precio_Kg_EUR", "Merma_%"]].copy()
-        st.dataframe(df_plantilla, use_container_width=True, hide_index=True)
-        excel_tarifas = exportar_excel_bytes({"Tarifas": df_plantilla})
-        st.download_button(
-            "⬇️ Descargar Plantilla tarifas_proveedores.xlsx",
-            data=excel_tarifas,
-            file_name="tarifas_proveedores.xlsx",
-            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        )
+        st.info("💡 Edita precios por kilo, proveedores o mermas directamente aquí y pulsa Guardar para sincronizar con Google Sheets.")
+        cols_tarifa = [c for c in ["Producto", "Proveedor", "Formato_Compra", "Precio_Kg_EUR", "Merma_%"] if c in df_cat.columns]
+        df_plantilla = df_cat[cols_tarifa].copy()
+        df_tarifas_edit = st.data_editor(df_plantilla, use_container_width=True, hide_index=True, num_rows="dynamic")
+
+        c_b1, c_b2 = st.columns(2)
+        with c_b1:
+            if st.button("💾 Guardar Tarifas en Google Sheets", type="primary"):
+                if guardar_hoja_nube("Tarifas_Proveedores", df_tarifas_edit):
+                    st.success("✅ Tarifas guardadas correctamente en Google Sheets.")
+        with c_b2:
+            excel_tarifas = exportar_excel_bytes({"Tarifas": df_tarifas_edit})
+            st.download_button(
+                "⬇️ Descargar Plantilla tarifas_proveedores.xlsx",
+                data=excel_tarifas,
+                file_name="tarifas_proveedores.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            )
 
 def render_inventario():
     st.markdown("### Inventario Valorado por Zonas de Almacenamiento")
-    df_inv = inventario_5_secciones_df().copy()
+    df_inv_base = inventario_5_secciones_df().copy()
+    df_inv = leer_hoja_nube("Inventario", df_inv_base).copy()
     df_inv["Valor_Stock_EUR"] = (df_inv["Stock_Actual"] * df_inv["Coste_Unit_EUR"]).round(2)
+
     secciones = [
         "Todas las secciones",
         "Almacén seco",
@@ -91,7 +103,24 @@ def render_inventario():
     c1, c2 = st.columns(2)
     c1.metric("Referencias en Zona", len(df_show))
     c2.metric("Valoración Stock Actual", f"{df_show['Valor_Stock_EUR'].sum():,.2f} €")
-    st.data_editor(df_show, use_container_width=True, hide_index=True)
+
+    df_inv_edit = st.data_editor(
+        df_show,
+        column_config={"Valor_Stock_EUR": st.column_config.NumberColumn("Valor Stock (€)", disabled=True)},
+        use_container_width=True,
+        hide_index=True,
+        num_rows="dynamic" if sec_sel == "Todas las secciones" else "fixed"
+    )
+
+    if st.button("💾 Guardar Inventario en Google Sheets", type="primary"):
+        if sec_sel == "Todas las secciones":
+            df_a_guardar = df_inv_edit.copy()
+        else:
+            df_resto = df_inv[df_inv["Seccion"] != sec_sel]
+            df_a_guardar = pd.concat([df_resto, df_inv_edit], ignore_index=True)
+        df_a_guardar["Valor_Stock_EUR"] = (df_a_guardar["Stock_Actual"] * df_a_guardar["Coste_Unit_EUR"]).round(2)
+        if guardar_hoja_nube("Inventario", df_a_guardar):
+            st.success("✅ Inventario guardado correctamente en Google Sheets.")
 
 def render_escandallos(df_p):
     st.markdown("### Escandallos Técnicos y Cálculo de Food Cost (con Merma)")
@@ -129,7 +158,7 @@ def render_costes():
     fig.update_layout(title="Evolución Diaria Coste por Menú: Idóneo vs Real (€)", height=320, margin=dict(l=20, r=20, t=40, b=20))
     st.plotly_chart(fig, use_container_width=True)
 
-    df_inv = inventario_5_secciones_df().copy()
+    df_inv = leer_hoja_nube("Inventario", inventario_5_secciones_df()).copy()
     df_inv["Total_EUR"] = (df_inv["Stock_Actual"] * df_inv["Coste_Unit_EUR"]).round(2)
     c1, c2 = st.columns(2)
     with c1:
@@ -160,21 +189,3 @@ def render_cuenta_explotacion():
     beneficio_neto = round(ventas_sin_iva - (mat_prima_real + personal + gastos_gen), 2)
 
     k1, k2, k3, k4, k5 = st.columns(5)
-    k1.metric("Ventas Totales (sin IVA)", f"{ventas_sin_iva:,.0f} €", f"Con IVA (10%): {ventas_con_iva:,.0f} €")
-    k2.metric("Materia Prima Real", f"{mat_prima_real:,.0f} €", f"{(mat_prima_real/ventas_sin_iva)*100:.1f}% s/ventas (Teórico: {mat_prima_teorica:,.0f}€)")
-    k3.metric("Coste de Personal", f"{personal:,.0f} €", f"{(personal/ventas_sin_iva)*100:.1f}% sobre ventas")
-    k4.metric("Gastos Generales", f"{gastos_gen:,.0f} €", f"{(gastos_gen/ventas_sin_iva)*100:.1f}% sobre ventas")
-    k5.metric("Beneficio Neto Ejercicio", f"{beneficio_neto:,.0f} €", f"{(beneficio_neto/ventas_sin_iva)*100:.1f}% Margen Neto")
-
-    fig_w = go.Figure(go.Waterfall(
-        orientation="v",
-        measure=["absolute", "relative", "relative", "relative", "total"],
-        x=["Ventas (sin IVA)", "Materia Prima", "Personal", "Gastos Generales", "Beneficio Neto"],
-        y=[ventas_sin_iva, -mat_prima_real, -personal, -gastos_gen, beneficio_neto],
-        connector={"line": {"color": "#94A3B8"}},
-        decreasing={"marker": {"color": "#EF4444"}},
-        increasing={"marker": {"color": "#2563EB"}},
-        totals={"marker": {"color": "#16A34A"}}
-    ))
-    fig_w.update_layout(title=f"Cascada de Resultados ({mes_pyl})", height=360, margin=dict(l=20, r=20, t=40, b=20))
-    st.plotly_chart(fig_w, use_container_width=True)

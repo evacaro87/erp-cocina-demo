@@ -14,7 +14,6 @@ def render_planificacion_mensual(platos_list):
     sem = c3.selectbox("Semana del Mes:", ["Semana 1", "Semana 2", "Semana 3", "Semana 4"])
     mult = 1.0 if tip == "Colegio" else (1.15 if tip == "Residencia" else 1.35)
     
-    # Cabecera con Coste Ideal por Plato y Menú Diario
     h1, h2, h3, h4 = st.columns(4)
     h1.metric("Coste Ideal 1º Plato", f"{0.48*mult:.2f} €", "Escandallo óptimo")
     h2.metric("Coste Ideal 2º Plato", f"{0.76*mult:.2f} €", "Proteína + guarnición")
@@ -67,7 +66,7 @@ def render_dietas_especificas(df_c, platos_list):
             st.session_state.dietas_maestro,
             column_config={
                 "Plato_Asignado": st.column_config.SelectboxColumn("Plato Asignado", options=platos_list, width="large"),
-                "Raciones_Fijas": st.column_config.NumberInputColumn("Raciones Fijas", min_value=0, max_value=100, step=1)
+                "Raciones_Fijas": st.column_config.NumberColumn("Raciones Fijas", min_value=0, max_value=100, step=1)
             },
             use_container_width=True, hide_index=True
         )
@@ -135,7 +134,7 @@ def render_etiquetas_in_situ(df_res, fechas_sel):
     df_ajustado = st.data_editor(
         df_agrup,
         column_config={
-            "Capacidad_Barqueta_Kg": st.column_config.NumberInputColumn("Kg por Barqueta (Editable)", min_value=0.2, max_value=10.0, step=0.2),
+            "Capacidad_Barqueta_Kg": st.column_config.NumberColumn("Kg por Barqueta (Editable)", min_value=0.2, max_value=10.0, step=0.2),
             "Total_Kg": st.column_config.NumberColumn("Total Kg", disabled=True),
             "Comensales": st.column_config.NumberColumn("Raciones", disabled=True),
         },

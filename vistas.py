@@ -39,11 +39,16 @@ def render_calidad_appcc(df_res: pd.DataFrame):
         
     with t3:
         st.markdown("**Control de compuestos polares en aceites de fritura (Límite legal máximo: 25% TPM):**")
-        df_aceites = pd.DataFrame([
+        df_aceites_base = pd.DataFrame([
             {"Freidora": "01 Línea Caliente", "TPM_%": 14.0, "Accion_Requerida": "Apto para uso"},
             {"Freidora": "02 Línea Fría", "TPM_%": 22.0, "Accion_Requerida": "⚠️ Vigilar / Próximo cambio"},
         ])
-        st.data_editor(df_aceites, use_container_width=True, hide_index=True)
+        df_aceites = leer_hoja_nube("APPCC_Aceites", df_aceites_base)
+        df_aceites_edit = st.data_editor(df_aceites, use_container_width=True, hide_index=True)
+
+        if st.button("💾 Guardar Aceites en Google Sheets", type="primary"):
+            if guardar_hoja_nube("APPCC_Aceites", df_aceites_edit):
+                st.success("✅ Control de aceites guardado correctamente en Google Sheets.")
         
     with t4:
         st.markdown("**Checklist diario de limpieza y desinfección por partidas (Plan L+D):**")
@@ -51,5 +56,10 @@ def render_calidad_appcc(df_res: pd.DataFrame):
             "Almacén Seco", "Congeladores", "Cámara Frutas", "Cámara Carnes/Lácteos",
             "Cuarto Frío", "Cocina Caliente", "Zona Emplatado", "Abatidores de Temperatura", "Tren de Envasado"
         ]
-        df_limpieza = pd.DataFrame([{"Partida / Zona": z, "Limpio_Desinfectado": True, "Operario": "Turno Mañana"} for z in zonas])
-        st.data_editor(df_limpieza, use_container_width=True, hide_index=True)
+        df_limpieza_base = pd.DataFrame([{"Partida / Zona": z, "Limpio_Desinfectado": True, "Operario": "Turno Mañana"} for z in zonas])
+        df_limpieza = leer_hoja_nube("APPCC_Limpieza", df_limpieza_base)
+        df_limpieza_edit = st.data_editor(df_limpieza, use_container_width=True, hide_index=True)
+
+        if st.button("💾 Guardar Limpieza en Google Sheets", type="primary"):
+            if guardar_hoja_nube("APPCC_Limpieza", df_limpieza_edit):
+                st.success("✅ Registro de limpieza guardado correctamente en Google Sheets.")
