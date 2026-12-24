@@ -18,14 +18,13 @@ def cargar_maestros():
             for i in range(1, 47)
         ])
     dc_respaldo.columns = [str(c).strip() for c in dc_respaldo.columns]
-
     dc = leer_hoja_nube("Centros", dc_respaldo)
     dc.columns = [str(c).strip() for c in dc.columns]
 
     if os.path.exists("platos.xlsx"):
-        dp = pd.read_excel("platos.xlsx")
+        dp_respaldo = pd.read_excel("platos.xlsx")
     else:
-        dp = pd.DataFrame([
+        dp_respaldo = pd.DataFrame([
             {
                 "ee_codplato": 2109717, "ee_plato": "Patatas estofadas con verduras sin guisantes",
                 "ee_peso": 303.5,
@@ -33,6 +32,8 @@ def cargar_maestros():
                 "ee_alergias": "SULFITOS"
             }
         ])
+    dp_respaldo.columns = [str(c).strip() for c in dp_respaldo.columns]
+    dp = leer_hoja_nube("Recetas", dp_respaldo)
     dp.columns = [str(c).strip() for c in dp.columns]
     dp = dp.dropna(subset=["ee_plato"]).drop_duplicates(subset=["ee_plato"])
     return dc, dp
@@ -61,48 +62,49 @@ def _estimar_precio_y_merma(nombre_ing: str):
         return 5.10, 1.0
     return 1.45, 2.0
 
-@st.cache_data
 def catalogo_proveedores_df(df_platos: pd.DataFrame = None):
     if os.path.exists("tarifas_proveedores.xlsx"):
-        df_t = pd.read_excel("tarifas_proveedores.xlsx")
-        df_t.columns = [str(c).strip() for c in df_t.columns]
-        return df_t
+        df_base = pd.read_excel("tarifas_proveedores.xlsx")
+        df_base.columns = [str(c).strip() for c in df_base.columns]
+    else:
+        ingredientes_unicos = set()
+        if df_platos is not None:
+            for txt in df_platos["ee_ingredientes"].dropna():
+                for parte in str(txt).split("--"):
+                    m = re.search(r"^(.*?)(\d+(?:\.\d+)?)\s*%", parte.strip())
+                    if m:
+                        nom = re.sub(r"\(.*?\)", "", m.group(1)).strip(" -_")
+                        if nom:
+                            ingredientes_unicos.add(nom)
 
-    ingredientes_unicos = set()
-    if df_platos is not None:
-        for txt in df_platos["ee_ingredientes"].dropna():
-            for parte in str(txt).split("--"):
-                m = re.search(r"^(.*?)(\d+(?:\.\d+)?)\s*%", parte.strip())
-                if m:
-                    nom = re.sub(r"\(.*?\)", "", m.group(1)).strip(" -_")
-                    if nom:
-                        ingredientes_unicos.add(nom)
+        if not ingredientes_unicos:
+            ingredientes_unicos = {
+                "Patata Fresca Cubo Grande",
+                "Contramuslo Pollo Deshuesado",
+                "Tomate Salsa Natural",
+                "Macarrón Integral Gallo",
+                "Aceite Girasol Alto Oleico"
+            }
 
-    if not ingredientes_unicos:
-        ingredientes_unicos = {
-            "Patata Fresca Cubo Grande",
-            "Contramuslo Pollo Deshuesado",
-            "Tomate Salsa Natural",
-            "Macarrón Integral Gallo",
-            "Aceite Girasol Alto Oleico"
-        }
+        filas = []
+        for ing in sorted(ingredientes_unicos):
+            precio_est, merma_est = _estimar_precio_y_merma(ing)
+            filas.append({
+                "Producto": ing,
+                "Proveedor": _asignar_proveedor_por_defecto(ing),
+                "Formato_Compra": "Formato Industrial",
+                "Precio_Kg_EUR": precio_est,
+                "Merma_%": merma_est,
+                "Tarifa_Verificada": "Estimada (Editar en Nube)"
+            })
+        df_base = pd.DataFrame(filas)
 
-    filas = []
-    for ing in sorted(ingredientes_unicos):
-        precio_est, merma_est = _estimar_precio_y_merma(ing)
-        filas.append({
-            "Producto": ing,
-            "Proveedor": _asignar_proveedor_por_defecto(ing),
-            "Formato_Compra": "Formato Industrial",
-            "Precio_Kg_EUR": precio_est,
-            "Merma_%": merma_est,
-            "Tarifa_Verificada": "Estimada (Subir Excel)"
-        })
-    return pd.DataFrame(filas)
+    df_nube = leer_hoja_nube("Tarifas_Proveedores", df_base)
+    df_nube.columns = [str(c).strip() for c in df_nube.columns]
+    return df_nube
 
-@st.cache_data
 def inventario_5_secciones_df():
-    return pd.DataFrame([
+    df_base = pd.DataFrame([
         {"Seccion": "Almacén seco", "Producto": "Macarrón Integral Gallo (Saco 12kg)", "Stock_Actual": 144.0, "Unidad": "Kg", "Coste_Unit_EUR": 1.58},
         {"Seccion": "Almacén seco", "Producto": "Tomate Salsa (Lata 5kg)", "Stock_Actual": 180.0, "Unidad": "Kg", "Coste_Unit_EUR": 1.32},
         {"Seccion": "Almacén seco", "Producto": "Aceite Girasol Alto Oleico (25L)", "Stock_Actual": 125.0, "Unidad": "L", "Coste_Unit_EUR": 2.15},
@@ -116,6 +118,7 @@ def inventario_5_secciones_df():
         {"Seccion": "Nevera fruta y verdura", "Producto": "Patata Fresca Cubo Grande", "Stock_Actual": 210.0, "Unidad": "Kg", "Coste_Unit_EUR": 0.88},
         {"Seccion": "Nevera fruta y verdura", "Producto": "Zanahoria Dado y Calabacín", "Stock_Actual": 85.0, "Unidad": "Kg", "Coste_Unit_EUR": 1.15},
     ])
+    return leer_hoja_nube("Inventario", df_base)
 
 def _buscar_precio_y_merma(nombre_ing: str, df_cat: pd.DataFrame):
     nom_low = nombre_ing.lower().strip()
@@ -195,14 +198,3 @@ def generar_necesidades_compra_df(df_res: pd.DataFrame, df_platos: pd.DataFrame)
                         "Proveedor": prov,
                         "Ingrediente": nom,
                         "Kg_Netos": 0.0,
-                        "Kg_A_Comprar_Con_Merma": 0.0,
-                        "Precio_Kg_EUR": precio_kg
-                    }
-                totales_ing[clave]["Kg_Netos"] += kg_netos
-                totales_ing[clave]["Kg_A_Comprar_Con_Merma"] += kg_brutos
-
-    if not totales_ing:
-        return pd.DataFrame()
-
-    df_out = pd.DataFrame(list(totales_ing.values()))
-    df_out["Kg_Netos"] = df_out["Kg_Netos"].round(2)
