@@ -8,7 +8,7 @@ from datos import cargar_maestros
 from utilidades import exportar_excel_bytes
 from finanzas import render_compras, render_inventario, render_escandallos, render_costes, render_cuenta_explotacion
 from operaciones import render_planificacion_mensual, render_dietas_especificas, render_recetas_y_ranking, render_etiquetas_in_situ
-from vistas import render_calidad_appcc
+from vistas import render_calidad_appcc, render_albaranes
 from nube import guardar_hoja_nube
 
 st.set_page_config(page_title="GavaChef Enterprise ERP", layout="wide", initial_sidebar_state="expanded")
@@ -78,6 +78,7 @@ with st.sidebar:
             "Escandallos",
             "Etiquetas Termosellado",
             "Compras",
+            "Albaranes",
             "Inventario",
             "Costes",
             "Cuenta de Explotación",
@@ -86,7 +87,7 @@ with st.sidebar:
         ],
         icons=[
             "grid-1x2", "calendar-month", "heart-pulse", "journal-text",
-            "calculator", "upc-scan", "cart3", "box-seam",
+            "calculator", "upc-scan", "cart3", "receipt", "box-seam",
             "graph-up-arrow", "pie-chart", "shield-check", "building"
         ],
         default_index=0
@@ -104,6 +105,7 @@ modulos_con_calendario = [
     "Dietas Específicas",
     "Etiquetas Termosellado",
     "Compras",
+    "Albaranes",
     "Calidad y APPCC"
 ]
 
@@ -159,6 +161,8 @@ elif modulo == "Etiquetas Termosellado":
     render_etiquetas_in_situ(df_res, sorted(fechas_sel))
 elif modulo == "Compras":
     render_compras(df_res, df_p)
+elif modulo == "Albaranes":
+    render_albaranes(df_res, df_p)
 elif modulo == "Inventario":
     render_inventario()
 elif modulo == "Costes":
