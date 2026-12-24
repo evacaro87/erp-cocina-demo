@@ -166,7 +166,7 @@ elif modulo == "Costes":
 elif modulo == "Cuenta de Explotación":
     render_cuenta_explotacion()
 elif modulo == "Calidad y APPCC":
-    render_calidad_appcc(df_res)
+    render_calidad_appcc(df_res, df_p)
 elif modulo == "Centros y Rutas":
     st.info("💡 Edita las celdas y pulsa 'Guardar Centros en Google Sheets' para sincronizar en la nube.")
     df_editado = st.data_editor(st.session_state["df_centros"], use_container_width=True, hide_index=True, num_rows="dynamic")
