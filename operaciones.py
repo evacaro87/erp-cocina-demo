@@ -20,13 +20,38 @@ def render_planificacion_mensual(platos_list):
     h3.metric("Coste Ideal Postre/Pan", f"{0.22*mult:.2f} €", "Fruta / Lácteo + Pan")
     h4.metric("Coste Ideal Menú Diario", f"{1.46*mult:.2f} €", f"{tip} · {lin}")
 
+    dias = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes"]
+    df_plan_base = pd.DataFrame([
+        {"Linea": lin, "Tipologia": tip, "Semana": sem, "Dia": d, "Primer_Plato": platos_list[(i*2)%len(platos_list)], "Segundo_Plato": platos_list[(i*2+1)%len(platos_list)]}
+        for i, d in enumerate(dias)
+    ])
+    df_plan_all = leer_hoja_nube("Planificacion_Mensual", df_plan_base)
+    filtro = (df_plan_all["Linea"] == lin) & (df_plan_all["Tipologia"] == tip) & (df_plan_all["Semana"] == sem)
+    df_actual = df_plan_all[filtro].copy() if filtro.any() else df_plan_base.copy()
+
     st.markdown("<br>", unsafe_allow_html=True)
     cols = st.columns(5)
-    for i, dia in enumerate(["Lunes", "Martes", "Miércoles", "Jueves", "Viernes"]):
-        p1 = platos_list[(i * 2) % len(platos_list)]
-        p2 = platos_list[(i * 2 + 1) % len(platos_list)]
-        with cols[i]:
-            st.markdown(f'<div class="menu-day-card"><strong>{dia} ({sem})</strong><hr style="margin:6px 0; border-color:#E2E8F0;"><div style="font-size:0.78rem; min-height:54px;"><strong>1º:</strong> {p1[:42]}{"..." if len(p1)>42 else ""}<br><span style="color:#16A34A; font-weight:600;">{0.48*mult:.2f} €</span></div><div style="font-size:0.78rem; min-height:54px; margin-top:6px;"><strong>2º:</strong> {p2[:42]}{"..." if len(p2)>42 else ""}<br><span style="color:#16A34A; font-weight:600;">{0.76*mult:.2f} €</span></div><hr style="margin:6px 0; border-color:#E2E8F0;"><div style="font-weight:700; font-size:0.85rem; color:#0F172A;">Total Menú: {1.46*mult:.2f} €</div></div>', unsafe_allow_html=True)
+    for i, r in df_actual.reset_index(drop=True).iterrows():
+        with cols[i % 5]:
+            p1, p2 = str(r["Primer_Plato"]), str(r["Segundo_Plato"])
+            st.markdown(f'<div class="menu-day-card"><strong>{r["Dia"]} ({sem})</strong><hr style="margin:6px 0; border-color:#E2E8F0;"><div style="font-size:0.78rem; min-height:54px;"><strong>1º:</strong> {p1[:42]}{"..." if len(p1)>42 else ""}<br><span style="color:#16A34A; font-weight:600;">{0.48*mult:.2f} €</span></div><div style="font-size:0.78rem; min-height:54px; margin-top:6px;"><strong>2º:</strong> {p2[:42]}{"..." if len(p2)>42 else ""}<br><span style="color:#16A34A; font-weight:600;">{0.76*mult:.2f} €</span></div><hr style="margin:6px 0; border-color:#E2E8F0;"><div style="font-weight:700; font-size:0.85rem; color:#0F172A;">Total Menú: {1.46*mult:.2f} €</div></div>', unsafe_allow_html=True)
+
+    with st.expander("✏️ Editar y Guardar Menús de esta Semana en Google Sheets"):
+        df_plan_edit = st.data_editor(
+            df_actual[["Dia", "Primer_Plato", "Segundo_Plato"]],
+            column_config={
+                "Dia": st.column_config.TextColumn("Día", disabled=True),
+                "Primer_Plato": st.column_config.SelectboxColumn("1º Plato", options=platos_list, width="large"),
+                "Segundo_Plato": st.column_config.SelectboxColumn("2º Plato", options=platos_list, width="large"),
+            },
+            use_container_width=True, hide_index=True
+        )
+        if st.button("💾 Guardar Planificación Semanal en Google Sheets", type="primary"):
+            df_plan_edit["Linea"], df_plan_edit["Tipologia"], df_plan_edit["Semana"] = lin, tip, sem
+            df_resto = df_plan_all[~filtro] if not df_plan_all.empty else pd.DataFrame()
+            df_final = pd.concat([df_resto, df_plan_edit], ignore_index=True)
+            if guardar_hoja_nube("Planificacion_Mensual", df_final):
+                st.success("✅ Menús guardados en Google Sheets.")
 
 def render_dietas_especificas(df_c, platos_list):
     st.markdown("### Gestión de Dietas Específicas (Producción Diaria y Asignación Fija)")
@@ -53,34 +78,43 @@ def render_dietas_especificas(df_c, platos_list):
                 st.success("✅ Dietas guardadas correctamente en Google Sheets.")
 
 def render_recetas_y_ranking(df_p):
-    platos = df_p["ee_plato"].tolist()
-    c_sel, c_top1, c_top2 = st.columns([2, 1, 1])
-    with c_sel:
-        plato_sel = st.selectbox(f"🔎 Selecciona o escribe las primeras letras ({len(platos)} recetas):", platos)
-    with c_top1:
-        st.markdown("**🔥 Top Más Cocinados**")
-        st.caption("1. Macarrones Boloñesa (1.850 rac/sem)\n2. Crema Calabacín (1.620 rac/sem)\n3. Pollo Asado Horno (1.490 rac/sem)")
-    with c_top2:
-        st.markdown("**💰 Top Más Rentables**")
-        st.caption("1. Crema Calabacín (Margen 74%)\n2. Lentejas Estofadas (Margen 71%)\n3. Macarrones Verduras (Margen 68%)")
+    t1, t2 = st.tabs(["📖 Consultar Ficha Técnica", "✏️ Editar / Añadir Recetas en Google Sheets"])
+    with t1:
+        platos = df_p["ee_plato"].tolist()
+        c_sel, c_top1, c_top2 = st.columns([2, 1, 1])
+        with c_sel:
+            plato_sel = st.selectbox(f"🔎 Selecciona o escribe las primeras letras ({len(platos)} recetas):", platos)
+        with c_top1:
+            st.markdown("**🔥 Top Más Cocinados**")
+            st.caption("1. Macarrones Boloñesa (1.850 rac/sem)\n2. Crema Calabacín (1.620 rac/sem)\n3. Pollo Asado Horno (1.490 rac/sem)")
+        with c_top2:
+            st.markdown("**💰 Top Más Rentables**")
+            st.caption("1. Crema Calabacín (Margen 74%)\n2. Lentejas Estofadas (Margen 71%)\n3. Macarrones Verduras (Margen 68%)")
 
-    pi = df_p[df_p["ee_plato"] == plato_sel].iloc[0]
-    col_i, col_d = st.columns([1, 2])
-    with col_i:
-        st.markdown(dibujar_barqueta_visual(pi["ee_plato"], pi["ee_peso"]), unsafe_allow_html=True)
-    with col_d:
-        st.subheader(pi["ee_plato"])
-        st.write(f"**Código Ficha:** `{pi['ee_codplato']}`  |  **Gramaje Ración:** `{pi['ee_peso']} g`")
-        alerg = str(pi.get("ee_alergias", "")).strip()
-        if alerg and alerg.lower() not in ["nan", "none", "ninguno", ""]:
-            tags = "".join([f'<span class="tag-alerg">⚠️ {a.strip()}</span>' for a in alerg.split(",") if a.strip()])
-            st.markdown(f"**Alérgenos declarados:**<br>{tags}", unsafe_allow_html=True)
-        else:
-            st.markdown('<span style="background:#DCFCE7; color:#166534; padding:3px 10px; border-radius:4px; font-size:0.75rem; font-weight:600;">✅ Sin alérgenos obligatorios declarados</span>', unsafe_allow_html=True)
-        st.markdown("---")
-        st.markdown("**Composición y Porcentajes de Fórmula:**")
-        for ing in str(pi["ee_ingredientes"]).split("--"):
-            if ing.strip(): st.write("• " + ing.strip())
+        pi = df_p[df_p["ee_plato"] == plato_sel].iloc[0]
+        col_i, col_d = st.columns([1, 2])
+        with col_i:
+            st.markdown(dibujar_barqueta_visual(pi["ee_plato"], pi["ee_peso"]), unsafe_allow_html=True)
+        with col_d:
+            st.subheader(pi["ee_plato"])
+            st.write(f"**Código Ficha:** `{pi['ee_codplato']}`  |  **Gramaje Ración:** `{pi['ee_peso']} g`")
+            alerg = str(pi.get("ee_alergias", "")).strip()
+            if alerg and alerg.lower() not in ["nan", "none", "ninguno", ""]:
+                tags = "".join([f'<span class="tag-alerg">⚠️ {a.strip()}</span>' for a in alerg.split(",") if a.strip()])
+                st.markdown(f"**Alérgenos declarados:**<br>{tags}", unsafe_allow_html=True)
+            else:
+                st.markdown('<span style="background:#DCFCE7; color:#166534; padding:3px 10px; border-radius:4px; font-size:0.75rem; font-weight:600;">✅ Sin alérgenos obligatorios declarados</span>', unsafe_allow_html=True)
+            st.markdown("---")
+            st.markdown("**Composición y Porcentajes de Fórmula:**")
+            for ing in str(pi["ee_ingredientes"]).split("--"):
+                if ing.strip(): st.write("• " + ing.strip())
+
+    with t2:
+        st.info("💡 Añade nuevas filas al final o edita gramajes, alérgenos e ingredientes y guarda directamente en Google Sheets.")
+        df_p_edit = st.data_editor(df_p, use_container_width=True, hide_index=True, num_rows="dynamic")
+        if st.button("💾 Guardar Recetas en Google Sheets", type="primary"):
+            if guardar_hoja_nube("Recetas", df_p_edit):
+                st.success("✅ Recetas guardadas y sincronizadas en Google Sheets.")
 
 def render_etiquetas_in_situ(df_res, fechas_sel):
     st.markdown("### Estación de Termosellado (100x120 mm) · Ajuste Dinámico de Capacidad por Plato")
@@ -102,11 +136,3 @@ def render_etiquetas_in_situ(df_res, fechas_sel):
     df_aj["Etiquetas_A_Imprimir"] = [max(1, math.ceil(r["Total_Kg"] / r["Capacidad_Barqueta_Kg"])) for _, r in df_aj.iterrows()]
     st.metric("Total Etiquetas Calculadas tras Ajuste", int(df_aj["Etiquetas_A_Imprimir"].sum()))
 
-    if st.button("🖨️ Generar PDF Oficial (100x120 mm)", type="primary"):
-        pdf = EtiquetaCocinaGava()
-        for _, r in df_aj.iterrows():
-            tot_b = int(r["Etiquetas_A_Imprimir"])
-            peso_b = round(r["Total_Kg"] / tot_b, 2)
-            for b in range(1, tot_b + 1):
-                pdf.dibujar({"centro": "VARIOS / RUTA", "poblacion": "GAVÀ", "plato": r["Plato"], "ingredientes": "Ver ficha técnica oficial", "peso_bandeja": f"{peso_b:.2f}", "fecha_cad": f_cad.strftime("%d-%m-%Y"), "lote": r["Lote"], "num_actual": b, "num_total": tot_b}, "Fría" in lin_f)
-        st.download_button("⬇️ Descargar Rollo Etiquetas PDF", data=bytes(pdf.output()), file_name=f"Etiquetas_Gava_{cod_lin}_{f_elab.strftime('%Y%m%d')}.pdf", mime="application/pdf")
