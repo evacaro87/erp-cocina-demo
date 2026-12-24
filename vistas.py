@@ -71,6 +71,58 @@ def _analizar_albaran_ia(archivo_bytes: bytes, mime_type: str, df_compra: pd.Dat
                     df_ext.at[idx, "Verificacion_Pedido"] = f"⚠️ Faltan {round(kg_ped - kg_rec, 2)} kg"
     return df_ext
 
+def _bloque_escaner_y_historico_albaranes(df_res: pd.DataFrame, df_p: pd.DataFrame = None):
+    st.markdown("#### 1. Escáner Inteligente de Albaranes y Cotejo contra Lista de Compra")
+    foto_alb = st.file_uploader("📸 Sube foto o PDF del albarán para extraer lotes y verificar cantidades automáticamente:", type=["jpg", "jpeg", "png", "pdf"])
+    
+    if foto_alb is not None:
+        if st.button("🤖 Analizar Albarán y Cotejar con Lista de Compra", type="primary"):
+            with st.spinner("Leyendo productos, lotes y comparando con pedidos..."):
+                df_compra_ref = pd.DataFrame()
+                if df_p is not None:
+                    from datos import generar_necesidades_compra_df
+                    df_compra_ref = generar_necesidades_compra_df(df_res, df_p)
+                df_detectado = _analizar_albaran_ia(foto_alb.getvalue(), foto_alb.type, df_compra_ref)
+                if not df_detectado.empty:
+                    st.session_state["albaran_escaneado"] = df_detectado
+
+    if "albaran_escaneado" in st.session_state and not st.session_state["albaran_escaneado"].empty:
+        st.success("✅ Albarán leído. Revisa los lotes, introduce la temperatura medida y guarda en Google Sheets:")
+        df_esc_edit = st.data_editor(
+            st.session_state["albaran_escaneado"],
+            column_config={
+                "Temp_Recepcion_C": st.column_config.NumberColumn("Temp. Recepción (°C)", min_value=-25.0, max_value=30.0, step=0.1),
+                "Verificacion_Pedido": st.column_config.TextColumn("Cotejo Compra", disabled=True),
+            },
+            use_container_width=True,
+            hide_index=True
+        )
+        if st.button("💾 Confirmar y Guardar Albarán en Google Sheets", type="primary"):
+            df_hist_alb = leer_hoja_nube("APPCC_Albaranes", pd.DataFrame())
+            df_unido = pd.concat([df_hist_alb, df_esc_edit], ignore_index=True) if not df_hist_alb.empty else df_esc_edit
+            if guardar_hoja_nube("APPCC_Albaranes", df_unido):
+                del st.session_state["albaran_escaneado"]
+                st.success("✅ Albarán, lotes y temperaturas guardados correctamente en Google Sheets.")
+
+    st.markdown("---")
+    st.markdown("#### 2. Registro Histórico de Albaranes y Buscador de Lotes")
+    hoy_str = datetime.now().strftime("%d/%m/%Y")
+    df_alb_base = pd.DataFrame([
+        {"Fecha_Recepcion": hoy_str, "Proveedor": "Cárnicas del Vallès", "Num_Albaran": "ALB-2026-001", "Producto": "Contramuslo Pollo", "Lote_Proveedor": "L2612-A89", "Caducidad": "30/12/2026", "Cantidad_Recibida_Kg": 25.0, "Temp_Recepcion_C": 2.1, "Cantidad_Pedida_Kg": 25.0, "Verificacion_Pedido": "✅ Cantidad OK"},
+    ])
+    df_alb = leer_hoja_nube("APPCC_Albaranes", df_alb_base)
+    busq_lote = st.text_input("🔎 Buscar por Lote de Proveedor, Producto o Nº Albarán:", "")
+    df_alb_mostrar = df_alb[df_alb.apply(lambda r: busq_lote.lower() in str(r.values).lower(), axis=1)] if busq_lote else df_alb
+
+    df_alb_edit = st.data_editor(df_alb_mostrar, use_container_width=True, hide_index=True, num_rows="dynamic" if not busq_lote else "fixed")
+    if not busq_lote and st.button("💾 Guardar Cambios Manuales en Albaranes"):
+        if guardar_hoja_nube("APPCC_Albaranes", df_alb_edit):
+            st.success("✅ Tabla de albaranes actualizada.")
+
+def render_albaranes(df_res: pd.DataFrame, df_p: pd.DataFrame = None):
+    st.markdown("### Recepción de Mercancías y Escáner de Albaranes")
+    _bloque_escaner_y_historico_albaranes(df_res, df_p)
+
 def render_calidad_appcc(df_res: pd.DataFrame, df_p: pd.DataFrame = None):
     st.markdown("### Control Sanitario, Trazabilidad y Registros APPCC")
     t1, t2, t3, t4, t5 = st.tabs([
@@ -82,53 +134,7 @@ def render_calidad_appcc(df_res: pd.DataFrame, df_p: pd.DataFrame = None):
     ])
     
     with t1:
-        st.markdown("#### 1. Escáner Inteligente de Albaranes y Cotejo contra Lista de Compra")
-        foto_alb = st.file_uploader("📸 Sube foto o PDF del albarán para extraer lotes y verificar cantidades automáticamente:", type=["jpg", "jpeg", "png", "pdf"])
-        
-        if foto_alb is not None:
-            if st.button("🤖 Analizar Albarán y Cotejar con Lista de Compra", type="primary"):
-                with st.spinner("Leyendo productos, lotes y comparando con pedidos..."):
-                    df_compra_ref = pd.DataFrame()
-                    if df_p is not None:
-                        from datos import generar_necesidades_compra_df
-                        df_compra_ref = generar_necesidades_compra_df(df_res, df_p)
-                    df_detectado = _analizar_albaran_ia(foto_alb.getvalue(), foto_alb.type, df_compra_ref)
-                    if not df_detectado.empty:
-                        st.session_state["albaran_escaneado"] = df_detectado
-
-        if "albaran_escaneado" in st.session_state and not st.session_state["albaran_escaneado"].empty:
-            st.success("✅ Albarán leído. Revisa los lotes, introduce la temperatura medida y guarda en Google Sheets:")
-            df_esc_edit = st.data_editor(
-                st.session_state["albaran_escaneado"],
-                column_config={
-                    "Temp_Recepcion_C": st.column_config.NumberColumn("Temp. Recepción (°C)", min_value=-25.0, max_value=30.0, step=0.1),
-                    "Verificacion_Pedido": st.column_config.TextColumn("Cotejo Compra", disabled=True),
-                },
-                use_container_width=True,
-                hide_index=True
-            )
-            if st.button("💾 Confirmar y Guardar Albarán en Google Sheets", type="primary"):
-                df_hist_alb = leer_hoja_nube("APPCC_Albaranes", pd.DataFrame())
-                df_unido = pd.concat([df_hist_alb, df_esc_edit], ignore_index=True) if not df_hist_alb.empty else df_esc_edit
-                if guardar_hoja_nube("APPCC_Albaranes", df_unido):
-                    del st.session_state["albaran_escaneado"]
-                    st.success("✅ Albarán, lotes y temperaturas guardados correctamente en Google Sheets.")
-
-        st.markdown("---")
-        st.markdown("#### 2. Registro Histórico de Albaranes y Buscador de Lotes")
-        hoy_str = datetime.now().strftime("%d/%m/%Y")
-        df_alb_base = pd.DataFrame([
-            {"Fecha_Recepcion": hoy_str, "Proveedor": "Cárnicas del Vallès", "Num_Albaran": "ALB-2026-001", "Producto": "Contramuslo Pollo", "Lote_Proveedor": "L2612-A89", "Caducidad": "30/12/2026", "Cantidad_Recibida_Kg": 25.0, "Temp_Recepcion_C": 2.1, "Cantidad_Pedida_Kg": 25.0, "Verificacion_Pedido": "✅ Cantidad OK"},
-        ])
-        df_alb = leer_hoja_nube("APPCC_Albaranes", df_alb_base)
-        busq_lote = st.text_input("🔎 Buscar por Lote de Proveedor, Producto o Nº Albarán:", "")
-        df_alb_mostrar = df_alb[df_alb.apply(lambda r: busq_lote.lower() in str(r.values).lower(), axis=1)] if busq_lote else df_alb
-
-        df_alb_edit = st.data_editor(df_alb_mostrar, use_container_width=True, hide_index=True, num_rows="dynamic" if not busq_lote else "fixed")
-        if not busq_lote and st.button("💾 Guardar Cambios Manuales en Albaranes"):
-            if guardar_hoja_nube("APPCC_Albaranes", df_alb_edit):
-                st.success("✅ Tabla de albaranes actualizada.")
-
+        _bloque_escaner_y_historico_albaranes(df_res, df_p)
         st.markdown("---")
         st.markdown("#### 3. Trazabilidad de Lotes Producidos y Expedidos por Ruta")
         st.dataframe(df_res[["Lote", "Cod_Plato", "Plato", "Centro", "Ruta", "Linea", "Total_Kg"]], use_container_width=True, hide_index=True)
@@ -171,6 +177,3 @@ def render_calidad_appcc(df_res: pd.DataFrame, df_p: pd.DataFrame = None):
         df_limp_edit = st.data_editor(df_limp, use_container_width=True, hide_index=True)
         if st.button("💾 Guardar Limpieza + Sellar Histórico", type="primary"):
             if guardar_hoja_nube("APPCC_Limpieza", df_limp_edit):
-                registrar_historico_appcc("Limpieza L+D", df_limp_edit)
-                st.success("✅ Limpieza guardada y sellada con fecha/hora.")
-
