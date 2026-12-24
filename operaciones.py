@@ -135,4 +135,28 @@ def render_etiquetas_in_situ(df_res, fechas_sel):
     df_aj = st.data_editor(df_agrup, column_config={"Capacidad_Barqueta_Kg": st.column_config.NumberColumn("Kg por Barqueta (Editable)", min_value=0.2, max_value=10.0, step=0.2), "Total_Kg": st.column_config.NumberColumn("Total Kg", disabled=True), "Comensales": st.column_config.NumberColumn("Raciones", disabled=True)}, use_container_width=True, hide_index=True)
     df_aj["Etiquetas_A_Imprimir"] = [max(1, math.ceil(r["Total_Kg"] / r["Capacidad_Barqueta_Kg"])) for _, r in df_aj.iterrows()]
     st.metric("Total Etiquetas Calculadas tras Ajuste", int(df_aj["Etiquetas_A_Imprimir"].sum()))
+        if st.button("🖨️ Generar PDF Oficial (100x120 mm)", type="primary"):
+        pdf = EtiquetaCocinaGava()
+        for _, r in df_aj.iterrows():
+            tot_b = int(r["Etiquetas_A_Imprimir"])
+            peso_b = round(r["Total_Kg"] / tot_b, 2)
+            for b in range(1, tot_b + 1):
+                pdf.dibujar({
+                    "centro": "VARIOS / RUTA",
+                    "poblacion": "GAVÀ",
+                    "plato": r["Plato"],
+                    "ingredientes": "Ver ficha técnica oficial",
+                    "peso_bandeja": f"{peso_b:.2f}",
+                    "fecha_cad": f_cad.strftime("%d-%m-%Y"),
+                    "lote": r["Lote"],
+                    "num_actual": b,
+                    "num_total": tot_b
+                }, "Fría" in lin_f)
+        st.download_button(
+            "⬇️ Descargar Rollo Etiquetas PDF",
+            data=bytes(pdf.output()),
+            file_name=f"Etiquetas_Gava_{cod_lin}_{f_elab.strftime('%Y%m%d')}.pdf",
+            mime="application/pdf"
+        )
+
 
