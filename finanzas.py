@@ -143,3 +143,45 @@ def render_escandallos(df_p):
     fila = df_p[df_p["ee_plato"] == plato_sel].iloc[0]
     df_desg, c_rac, fc_pct, m_eur, m_pct = calcular_escandallo_plato(fila, pvp, df_p)
     k1, k2, k3, k4 = st.columns(4)
+    k1.metric("Coste Total Escandallo / Racion", f"{c_rac:.3f} EUR", f"Gramaje neto: {fila['ee_peso']} g")
+    k2.metric("Precio Venta (sin IVA)", f"{pvp:.2f} EUR")
+    k3.metric("Food Cost (%)", f"{fc_pct:.1f} %", "Dentro de objetivo (<32%)" if fc_pct <= 32.0 else "Por encima de objetivo (>32%)", delta_color="normal" if fc_pct <= 32.0 else "inverse")
+    k4.metric("Margen Bruto Unitario", f"{m_eur:.3f} EUR", f"{m_pct:.1f} % margen")
+    st.markdown("**Desglose de Ingredientes (Cantidad Bruta incluye % Merma - Tarifa mejor proveedor)**")
+    st.dataframe(df_desg, use_container_width=True, hide_index=True)
+
+def render_costes():
+    st.markdown("### Control Analitico de Costes: Objetivo Ideal vs Realidad")
+    mes_sel = st.selectbox("Mes de analisis de costes:", ["Diciembre 2026", "Noviembre 2026", "Octubre 2026", "Septiembre 2026"])
+    dias = [f"Dia {i}" for i in range(1, 21)]
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=dias, y=[1.32]*20, name="Coste Idoneo Objetivo (EUR/menu)", line=dict(color="#16A34A", width=3, dash="dash")))
+    fig.add_trace(go.Scatter(x=dias, y=[1.35, 1.38, 1.31, 1.42, 1.36, 1.34, 1.33, 1.45, 1.39, 1.35, 1.32, 1.31, 1.37, 1.40, 1.36, 1.33, 1.34, 1.38, 1.35, 1.33], name=f"Coste Real Ejecutado ({mes_sel})", line=dict(color="#2563EB", width=3)))
+    fig.update_layout(title="Evolucion Diaria Coste por Menu: Idoneo vs Real (EUR)", height=320, margin=dict(l=20, r=20, t=40, b=20))
+    st.plotly_chart(fig, use_container_width=True)
+    df_inv = leer_hoja_nube("Inventario", inventario_5_secciones_df()).copy()
+    df_inv["Total_EUR"] = (df_inv["Stock_Actual"] * df_inv["Coste_Unit_EUR"]).round(2)
+    c1, c2 = st.columns(2)
+    with c1:
+        st.markdown("**Coste por Seccion de Inventario**")
+        st.dataframe(df_inv.groupby("Seccion", as_index=False)["Total_EUR"].sum(), use_container_width=True, hide_index=True)
+    with c2:
+        st.markdown("**Gasto Acumulado por Proveedor (Mes en curso)**")
+        st.dataframe(pd.DataFrame([{"Proveedor": "Carnicas del Valles", "Gasto_Mes_EUR": 14250.00}, {"Proveedor": "Hortalizas Frescas Gava", "Gasto_Mes_EUR": 8420.50}, {"Proveedor": "Distribuciones Secos BCN", "Gasto_Mes_EUR": 7890.00}, {"Proveedor": "Envases Industriales BCN", "Gasto_Mes_EUR": 5120.00}, {"Proveedor": "Pescados Mercabarna", "Gasto_Mes_EUR": 6340.00}]), use_container_width=True, hide_index=True)
+
+def render_cuenta_explotacion():
+    st.markdown("### Cuenta de Explotacion Mensual (P&L Cocina Central)")
+    mes_pyl = st.selectbox("Seleccionar Mes y Ano:", ["Diciembre 2026", "Noviembre 2026", "Octubre 2026"])
+    f = 1.0 if "Diciembre" in mes_pyl else (0.94 if "Noviembre" in mes_pyl else 1.03)
+    v_sin = round(142000.0 * f, 2)
+    mp_real, mp_teo, pers, gg = round(42800.0 * f, 2), round(41180.0 * f, 2), round(46500.0 * f, 2), round(18400.0 * f, 2)
+    ben = round(v_sin - (mp_real + pers + gg), 2)
+    k1, k2, k3, k4, k5 = st.columns(5)
+    k1.metric("Ventas Totales (sin IVA)", f"{v_sin:,.0f} EUR", f"Con IVA (10%): {round(v_sin*1.1, 2):,.0f} EUR")
+    k2.metric("Materia Prima Real", f"{mp_real:,.0f} EUR", f"{(mp_real/v_sin)*100:.1f}% s/ventas (Teorico: {mp_teo:,.0f} EUR)")
+    k3.metric("Coste de Personal", f"{pers:,.0f} EUR", f"{(pers/v_sin)*100:.1f}% sobre ventas")
+    k4.metric("Gastos Generales", f"{gg:,.0f} EUR", f"{(gg/v_sin)*100:.1f}% sobre ventas")
+    k5.metric("Beneficio Neto Ejercicio", f"{ben:,.0f} EUR", f"{(ben/v_sin)*100:.1f}% Margen Neto")
+    fig_w = go.Figure(go.Waterfall(orientation="v", measure=["absolute", "relative", "relative", "relative", "total"], x=["Ventas (sin IVA)", "Materia Prima", "Personal", "Gastos Generales", "Beneficio Neto"], y=[v_sin, -mp_real, -pers, -gg, ben], connector={"line": {"color": "#94A3B8"}}, decreasing={"marker": {"color": "#EF4444"}}, increasing={"marker": {"color": "#2563EB"}}, totals={"marker": {"color": "#16A34A"}}))
+    fig_w.update_layout(title=f"Cascada de Resultados ({mes_pyl})", height=360, margin=dict(l=20, r=20, t=40, b=20))
+    st.plotly_chart(fig_w, use_container_width=True)
