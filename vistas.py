@@ -1,11 +1,12 @@
 import streamlit as st
 import pandas as pd
+from datetime import datetime
 from nube import leer_hoja_nube, guardar_hoja_nube, registrar_historico_appcc
 
 def render_calidad_appcc(df_res: pd.DataFrame):
     st.markdown("### Control Sanitario, Trazabilidad y Registros APPCC")
     t1, t2, t3, t4, t5 = st.tabs([
-        "🔍 Trazabilidad y Lotes",
+        "🔍 Trazabilidad y Albaranes",
         "❄️ Control de Cámaras",
         "🍟 Aceites Fritura (TPM)",
         "🧼 Limpieza y Desinfección",
@@ -13,9 +14,39 @@ def render_calidad_appcc(df_res: pd.DataFrame):
     ])
     
     with t1:
-        st.markdown("**Registro diario de lotes producidos y expedidos por ruta:**")
+        st.markdown("#### 1. Recepción Rápida de Albaranes y Lotes de Proveedor")
+        st.info("💡 Añade tantas filas como productos vengan en el albarán (puedes poner distintos lotes para un mismo nº de albarán) y pulsa Guardar.")
+        
+        hoy_str = datetime.now().strftime("%d/%m/%Y")
+        df_alb_base = pd.DataFrame([
+            {"Fecha_Recepcion": hoy_str, "Proveedor": "Cárnicas del Vallès", "Num_Albaran": "ALB-2026-001", "Producto": "Contramuslo Pollo", "Lote_Proveedor": "L2612-A89", "Caducidad": "30/12/2026", "Temp_Recepcion_C": 2.1, "Enlace_Foto_Drive": ""},
+            {"Fecha_Recepcion": hoy_str, "Proveedor": "Cárnicas del Vallès", "Num_Albaran": "ALB-2026-001", "Producto": "Lomo Cerdo Fresco", "Lote_Proveedor": "L2612-B14", "Caducidad": "02/01/2027", "Temp_Recepcion_C": 2.4, "Enlace_Foto_Drive": ""},
+        ])
+        df_alb = leer_hoja_nube("APPCC_Albaranes", df_alb_base)
+        
+        busq_lote = st.text_input("🔎 Buscar por Lote de Proveedor, Producto o Nº Albarán (en caso de alerta sanitaria):", "")
+        df_alb_mostrar = df_alb[df_alb.apply(lambda r: busq_lote.lower() in str(r.values).lower(), axis=1)] if busq_lote else df_alb
+
+        df_alb_edit = st.data_editor(
+            df_alb_mostrar,
+            use_container_width=True,
+            hide_index=True,
+            num_rows="dynamic" if not busq_lote else "fixed"
+        )
+
+        c_b1, c_b2 = st.columns([1, 2])
+        with c_b1:
+            if not busq_lote and st.button("💾 Guardar Albaranes y Lotes en Google Sheets", type="primary"):
+                if guardar_hoja_nube("APPCC_Albaranes", df_alb_edit):
+                    st.success("✅ Lotes de albarán guardados en Google Sheets.")
+        with c_b2:
+            foto_temp = st.file_uploader("📸 Subir foto/PDF de albarán (vista rápida en pantalla):", type=["pdf", "jpg", "png"], label_visibility="collapsed")
+            if foto_temp is not None:
+                st.success(f"Archivo '{foto_temp.name}' cargado. Para archivo permanente en la nube, guárdalo en tu carpeta de Google Drive y pega el enlace en la tabla.")
+
+        st.markdown("---")
+        st.markdown("#### 2. Trazabilidad de Lotes Producidos y Expedidos por Ruta")
         st.dataframe(df_res[["Lote", "Cod_Plato", "Plato", "Centro", "Ruta", "Linea", "Total_Kg"]], use_container_width=True, hide_index=True)
-        st.file_uploader("📎 Adjuntar Certificado Analítico o Albarán de Lote:", type=["pdf", "jpg", "png"])
         
     with t2:
         st.markdown("**Registro de temperaturas de cámaras frigoríficas (Refrigeración 0-4°C | Congelación <= -18°C):**")
