@@ -7,7 +7,7 @@ from nube import leer_hoja_nube, guardar_hoja_nube
 
 def render_pedidos(df_res: pd.DataFrame = None, df_p: pd.DataFrame = None, fecha_str: str = ""):
     st.markdown("### Gestion de Pedidos Diarios (Sincronizado ERP y Excel)")
-    st.info("Calcula las necesidades segun la produccion del dia, ajusta cantidades en pantalla o sube un Excel modificado para fusionarlo y guardarlo en Google Sheets.")
+    st.info("Calcula las necesidades segun la produccion del dia, ajusta cantidades o sube un Excel modificado para fusionarlo y guardarlo en Google Sheets.")
 
     df_guardado = leer_hoja_nube("Pedidos_Diarios", pd.DataFrame())
     df_calc = pd.DataFrame()
@@ -30,8 +30,6 @@ def render_pedidos(df_res: pd.DataFrame = None, df_p: pd.DataFrame = None, fecha
         if df_base is not None and not df_base.empty:
             c1, c2, c3 = st.columns(3)
             c1.metric("Lineas de Pedido", len(df_base))
-            col_kg = "Kg_A_Comprar_Con_Merma" if "Kg_A_Comprar_Con_Merma" in df_base.columns else df_base.columns[0]
-            col_eur = "Coste_Estimado_EUR" if "Coste_Estimado_EUR" in df_base.columns else df_base.columns[0]
             if "Kg_A_Comprar_Con_Merma" in df_base.columns:
                 c2.metric("Total Kilos Pedidos", f"{pd.to_numeric(df_base['Kg_A_Comprar_Con_Merma'], errors='coerce').sum():,.1f} kg")
             if "Coste_Estimado_EUR" in df_base.columns:
@@ -60,14 +58,11 @@ def render_pedidos(df_res: pd.DataFrame = None, df_p: pd.DataFrame = None, fecha
 
     with t2:
         st.markdown("#### Actualizar Pedido desde archivo Excel externo")
-        st.write("Sube tu archivo Excel modificado (.xlsx). El sistema actualizara los kilos/precios de los productos existentes, anadira las filas nuevas y lo guardara en Google Sheets.")
         archivo_xlsx = st.file_uploader("Seleccionar archivo Excel (.xlsx):", type=["xlsx"])
         if archivo_xlsx is not None:
             try:
                 df_excel = pd.read_excel(archivo_xlsx)
-                st.write("Vista previa del Excel subido:")
                 st.dataframe(df_excel, use_container_width=True, hide_index=True)
-
                 modo_sync = st.radio(
                     "Como quieres guardar este Excel en el ERP?",
                     ["Fusionar con el pedido actual (actualiza cantidades y anade nuevos)", "Reemplazar todo el pedido actual por este Excel"]
@@ -81,7 +76,7 @@ def render_pedidos(df_res: pd.DataFrame = None, df_p: pd.DataFrame = None, fecha
                         df_final = df_combinado.drop_duplicates(subset=[clave], keep="last").reset_index(drop=True)
 
                     if guardar_hoja_nube("Pedidos_Diarios", df_final):
-                        st.success("Excel sincronizado y guardado correctamente en Google Sheets y en el ERP.")
+                        st.success("Excel sincronizado y guardado correctamente en Google Sheets.")
             except Exception as e:
                 st.error(f"Error al leer el archivo Excel: {e}")
 
@@ -141,3 +136,10 @@ def render_inventario():
             st.success("Inventario guardado correctamente en Google Sheets.")
 
 def render_escandallos(df_p):
+    st.markdown("### Escandallos Tecnicos y Calculo de Food Cost (con Merma)")
+    c1, c2 = st.columns([3, 1])
+    plato_sel = c1.selectbox("Busca receta (escribe primeras letras):", df_p["ee_plato"].tolist())
+    pvp = c2.number_input("Precio Venta Menu/Plato sin IVA (EUR):", value=2.95, min_value=0.10, step=0.10)
+    fila = df_p[df_p["ee_plato"] == plato_sel].iloc[0]
+    df_desg, c_rac, fc_pct, m_eur, m_pct = calcular_escandallo_plato(fila, pvp, df_p)
+    k1, k2, k3, k4 = st.columns(4)
