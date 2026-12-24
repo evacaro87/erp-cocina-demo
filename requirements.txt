@@ -6,3 +6,5 @@ streamlit-option-menu
 plotly
 st-gsheets-connection
 st-gsheets-connection
+google-genai
+pydantic
