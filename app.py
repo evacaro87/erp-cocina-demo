@@ -4,12 +4,12 @@ import calendar
 from datetime import datetime, timedelta, date
 from streamlit_option_menu import option_menu
 from estilos import aplicar_estilos
-from datos import cargar_maestros
+from datos import cargar_maestros, generar_necesidades_compra_df
 from utilidades import exportar_excel_bytes
-from finanzas import render_compras, render_inventario, render_escandallos, render_costes, render_cuenta_explotacion
+from finanzas import render_pedidos, render_compras, render_inventario, render_escandallos, render_costes, render_cuenta_explotacion
 from operaciones import render_planificacion_mensual, render_dietas_especificas, render_recetas_y_ranking, render_etiquetas_in_situ
 from vistas import render_calidad_appcc, render_albaranes
-from nube import guardar_hoja_nube
+from nube import guardar_hoja_nube, leer_hoja_nube
 
 st.set_page_config(page_title="GavaChef Enterprise ERP", layout="wide", initial_sidebar_state="expanded")
 aplicar_estilos()
@@ -20,7 +20,7 @@ if "df_centros" not in st.session_state:
 df_centros_actual = st.session_state["df_centros"]
 platos_list = df_p["ee_plato"].tolist()
 
-DIAS_ES = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
+DIAS_ES = ["Lunes", "Martes", "Miercoles", "Jueves", "Viernes", "Sabado", "Domingo"]
 anio_actual = datetime.now().year
 num_dias = 366 if calendar.isleap(anio_actual) else 365
 dias_anuales = [date(anio_actual, 1, 1) + timedelta(days=i) for i in range(num_dias)]
@@ -53,7 +53,7 @@ def calcular_produccion(df_centros: pd.DataFrame, df_platos: pd.DataFrame, fecha
             "Comarca": r["Poblacion"],
             "Tipologia": r["tipo"],
             "Ruta": r["Ruta"],
-            "Linea": "FRÍA" if es_f else "CALIENTE",
+            "Linea": "FRIA" if es_f else "CALIENTE",
             "Plato": plato_asig,
             "Cod_Plato": ip["ee_codplato"],
             "Comensales": com,
@@ -65,45 +65,49 @@ def calcular_produccion(df_centros: pd.DataFrame, df_platos: pd.DataFrame, fecha
 with st.sidebar:
     st.markdown(
         '<div class="brand-box"><p class="brand-title">GAVACHEF ERP</p>'
-        '<p class="brand-sub">Unidad Central Gavà · v7.1</p></div>',
+        '<p class="brand-sub">Unidad Central Gava - v7.2</p></div>',
         unsafe_allow_html=True
     )
     modulo = option_menu(
         None,
         [
-            "Dashboard y Producción",
-            "Planificación Mensual Menús",
-            "Dietas Específicas",
+            "Dashboard",
+            "Produccion",
+            "Planificacion Mensual Menus",
+            "Dietas Especificas",
             "Recetas y Productos",
             "Escandallos",
             "Etiquetas Termosellado",
+            "Pedidos",
             "Compras",
             "Albaranes",
             "Inventario",
             "Costes",
-            "Cuenta de Explotación",
+            "Cuenta de Explotacion",
             "Calidad y APPCC",
             "Centros y Rutas"
         ],
         icons=[
-            "grid-1x2", "calendar-month", "heart-pulse", "journal-text",
-            "calculator", "upc-scan", "cart3", "receipt", "box-seam",
+            "speedometer2", "fire", "calendar-month", "heart-pulse", "journal-text",
+            "calculator", "upc-scan", "clipboard-check", "cart3", "receipt", "box-seam",
             "graph-up-arrow", "pie-chart", "shield-check", "building"
         ],
         default_index=0
     )
 
 st.markdown(
-    f'<div class="erp-header"><div><div class="breadcrumb">GavaChef ERP / Planta Gavà / {modulo}</div>'
+    f'<div class="erp-header"><div><div class="breadcrumb">GavaChef ERP / Planta Gava / {modulo}</div>'
     f'<h1 class="page-title">{modulo}</h1></div>'
-    f'<div class="status-pill">RGSEAA 26.013781/B · {len(df_centros_actual)} Centros · {len(df_p)} Recetas</div></div>',
+    f'<div class="status-pill">RGSEAA 26.013781/B - {len(df_centros_actual)} Centros - {len(df_p)} Recetas</div></div>',
     unsafe_allow_html=True
 )
 
 modulos_con_calendario = [
-    "Dashboard y Producción",
-    "Dietas Específicas",
+    "Dashboard",
+    "Produccion",
+    "Dietas Especificas",
     "Etiquetas Termosellado",
+    "Pedidos",
     "Compras",
     "Albaranes",
     "Calidad y APPCC"
@@ -111,7 +115,7 @@ modulos_con_calendario = [
 
 if modulo in modulos_con_calendario:
     fechas_sel = st.multiselect(
-        "📅 Calendario Anual de Operaciones (Selecciona 1 día o mantén pulsado CTRL para seleccionar varios días):",
+        "Calendario Anual de Operaciones (Selecciona 1 dia o manten pulsado CTRL para varios dias):",
         options=dias_anuales,
         default=[hoy],
         format_func=formatear_fecha_es
@@ -125,11 +129,38 @@ df_res = calcular_produccion(df_centros_actual, df_p, tuple(fechas_sel))
 mult_dias = len(fechas_sel)
 fecha_inicio_str = sorted(fechas_sel)[0].strftime("%d/%m/%Y")
 
-if modulo == "Dashboard y Producción":
+if modulo == "Dashboard":
+    st.markdown("### Resumen Ejecutivo de Planta")
+    df_nec_dash = generar_necesidades_compra_df(df_res, df_p)
+    coste_compra_dia = df_nec_dash["Coste_Estimado_EUR"].sum() if not df_nec_dash.empty else 0.0
+    kg_compra_dia = df_nec_dash["Kg_A_Comprar_Con_Merma"].sum() if not df_nec_dash.empty else 0.0
+
     k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Días Seleccionados", f"{mult_dias} día(s)", f"Inicio: {fecha_inicio_str}")
-    k2.metric("Menús Acumulados", f"{int(df_res['Comensales'].sum()):,}".replace(",", "."))
-    k3.metric("Producción Total (Kg)", f"{df_res['Total_Kg'].sum():,.1f} kg")
+    k1.metric("Dias Seleccionados", f"{mult_dias} dia(s)", f"Inicio: {fecha_inicio_str}")
+    k2.metric("Menus a Producir", f"{int(df_res['Comensales'].sum()):,}".replace(",", "."), f"{len(df_res)} centros activos")
+    k3.metric("Produccion Cocina", f"{df_res['Total_Kg'].sum():,.1f} kg", f"Caliente: {df_res[df_res['Linea']=='CALIENTE']['Total_Kg'].sum():,.1f} kg")
+    k4.metric("Pedido Materia Prima", f"{kg_compra_dia:,.1f} kg", f"Estimado: {coste_compra_dia:,.2f} EUR")
+
+    st.markdown("---")
+    c1, c2 = st.columns(2)
+    with c1:
+        st.markdown("#### Reparto por Rutas (Kg Totales)")
+        df_rutas_res = df_res.groupby(["Ruta", "Linea"], as_index=False)[["Comensales", "Total_Kg"]].sum()
+        st.dataframe(df_rutas_res, use_container_width=True, hide_index=True)
+    with c2:
+        st.markdown("#### Ultimos Albaranes Recepcionados")
+        df_alb_dash = leer_hoja_nube("APPCC_Albaranes", pd.DataFrame())
+        if not df_alb_dash.empty:
+            cols_d = [c for c in ["Fecha_Recepcion", "Proveedor", "Num_Albaran", "Producto", "Verificacion_Pedido"] if c in df_alb_dash.columns]
+            st.dataframe(df_alb_dash[cols_d].tail(6), use_container_width=True, hide_index=True)
+        else:
+            st.info("Aun no hay albaranes registrados en la nube.")
+
+elif modulo == "Produccion":
+    k1, k2, k3, k4 = st.columns(4)
+    k1.metric("Dias en Produccion", f"{mult_dias} dia(s)", f"Fecha: {fecha_inicio_str}")
+    k2.metric("Menus Acumulados", f"{int(df_res['Comensales'].sum()):,}".replace(",", "."))
+    k3.metric("Produccion Total (Kg)", f"{df_res['Total_Kg'].sum():,.1f} kg")
     k4.metric("Centros Activos", len(df_res))
 
     hojas_rutas = {"Produccion_Global": df_res}
@@ -137,21 +168,22 @@ if modulo == "Dashboard y Producción":
         hojas_rutas[str(ruta)] = grupo.sort_values(["Linea", "Centro"])
     excel_rutas = exportar_excel_bytes(hojas_rutas)
     st.download_button(
-        "🚚 Descargar Hojas de Ruta y Reparto en Excel (Agrupado por Ruta)",
+        "Descargar Hojas de Ruta y Reparto en Excel (Agrupado por Ruta)",
         data=excel_rutas,
         file_name=f"Hojas_Ruta_GavaChef_{sorted(fechas_sel)[0].strftime('%Y%m%d')}.xlsx",
-        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        type="primary"
     )
     
-    t1, t2 = st.tabs(["🔥 Línea Caliente", "❄️ Línea Fría"])
+    t1, t2 = st.tabs(["Linea Caliente", "Linea Fria"])
     with t1:
         st.dataframe(df_res[df_res["Linea"] == "CALIENTE"], use_container_width=True, hide_index=True)
     with t2:
-        st.dataframe(df_res[df_res["Linea"] == "FRÍA"], use_container_width=True, hide_index=True)
+        st.dataframe(df_res[df_res["Linea"] == "FRIA"], use_container_width=True, hide_index=True)
 
-elif modulo == "Planificación Mensual Menús":
+elif modulo == "Planificacion Mensual Menus":
     render_planificacion_mensual(platos_list)
-elif modulo == "Dietas Específicas":
+elif modulo == "Dietas Especificas":
     render_dietas_especificas(df_centros_actual, platos_list)
 elif modulo == "Recetas y Productos":
     render_recetas_y_ranking(df_p)
@@ -159,6 +191,8 @@ elif modulo == "Escandallos":
     render_escandallos(df_p)
 elif modulo == "Etiquetas Termosellado":
     render_etiquetas_in_situ(df_res, sorted(fechas_sel))
+elif modulo == "Pedidos":
+    render_pedidos(df_res, df_p, fecha_inicio_str)
 elif modulo == "Compras":
     render_compras(df_res, df_p)
 elif modulo == "Albaranes":
@@ -167,23 +201,23 @@ elif modulo == "Inventario":
     render_inventario()
 elif modulo == "Costes":
     render_costes()
-elif modulo == "Cuenta de Explotación":
+elif modulo == "Cuenta de Explotacion":
     render_cuenta_explotacion()
 elif modulo == "Calidad y APPCC":
     render_calidad_appcc(df_res, df_p)
 elif modulo == "Centros y Rutas":
-    st.info("💡 Edita las celdas y pulsa 'Guardar Centros en Google Sheets' para sincronizar en la nube.")
+    st.info("Edita las celdas y pulsa 'Guardar Centros en Google Sheets' para sincronizar en la nube.")
     df_editado = st.data_editor(st.session_state["df_centros"], use_container_width=True, hide_index=True, num_rows="dynamic")
     st.session_state["df_centros"] = df_editado
     
     c1, c2 = st.columns(2)
     with c1:
-        if st.button("💾 Guardar Centros en Google Sheets", type="primary"):
+        if st.button("Guardar Centros en Google Sheets", type="primary"):
             if guardar_hoja_nube("Centros", df_editado):
-                st.success("✅ Centros guardados correctamente en Google Sheets.")
+                st.success("Centros guardados correctamente en Google Sheets.")
     with c2:
         st.download_button(
-            "⬇️ Descargar centros.xlsx Actualizado",
+            "Descargar centros.xlsx Actualizado",
             data=exportar_excel_bytes({"Centros": df_editado}),
             file_name="centros.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
