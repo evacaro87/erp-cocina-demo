@@ -13,12 +13,25 @@ def render_produccion_completa(df_res: pd.DataFrame, fechas_sel: list):
     df_cal = df_res[df_res["Linea"] == "CALIENTE"].copy()
     df_fria = df_res[df_res["Linea"] == "FRIA"].copy()
 
+    com_cal = int(df_cal["Comensales"].sum())
+    com_fria = int(df_fria["Comensales"].sum())
+    total_menus = com_cal + com_fria
+    kg_cal = df_cal["Total_Kg"].sum()
+    kg_fria = df_fria["Total_Kg"].sum()
+    total_kg = kg_cal + kg_fria
+
+    k1, k2, k3, k4 = st.columns(4)
+    k1.metric("Comensales Linea Caliente", f"{com_cal:,}".replace(",", "."), f"{kg_cal:,.1f} kg | {df_cal['Centro'].nunique()} centros")
+    k2.metric("Comensales Linea Fria", f"{com_fria:,}".replace(",", "."), f"{kg_fria:,.1f} kg | {df_fria['Centro'].nunique()} centros")
+    k3.metric("Total Menus Cocinados", f"{total_menus:,}".replace(",", "."), "Caliente + Fria")
+    k4.metric("Produccion Total Planta", f"{total_kg:,.1f} kg", f"{len(fechas_sel)} dia(s) seleccionados")
+
     c_lin1, c_lin2 = st.columns(2)
     with c_lin1:
         st.markdown(
             f'<div style="background:#FEF2F2; border-left:6px solid #DC2626; padding:16px; border-radius:8px; margin-bottom:12px;">'
             f'<h4 style="color:#991B1B; margin:0 0 6px 0;">LINEA CALIENTE (Cook & Serve)</h4>'
-            f'<div style="font-size:1.4rem; font-weight:800; color:#7F1D1D;">{int(df_cal["Comensales"].sum()):,} menus | {df_cal["Total_Kg"].sum():,.1f} kg</div>'
+            f'<div style="font-size:1.4rem; font-weight:800; color:#7F1D1D;">{com_cal:,} comensales | {kg_cal:,.1f} kg</div>'
             f'<div style="font-size:0.85rem; color:#7F1D1B; margin-top:8px;">'
             f'<b>Pedido genero:</b> 2 dias antes (&lt;12:00h) &rarr; <b>Recepcion:</b> Dia previo<br>'
             f'<b>Cocinado y Envasado:</b> Madrugada del dia de consumo &rarr; <b>Reparto y Consumo:</b> Mismo dia'
@@ -29,14 +42,13 @@ def render_produccion_completa(df_res: pd.DataFrame, fechas_sel: list):
         st.markdown(
             f'<div style="background:#EFF6FF; border-left:6px solid #2563EB; padding:16px; border-radius:8px; margin-bottom:12px;">'
             f'<h4 style="color:#1E40AF; margin:0 0 6px 0;">LINEA FRIA (Cook & Chill)</h4>'
-            f'<div style="font-size:1.4rem; font-weight:800; color:#1E3A8A;">{int(df_fria["Comensales"].sum()):,} menus | {df_fria["Total_Kg"].sum():,.1f} kg</div>'
+            f'<div style="font-size:1.4rem; font-weight:800; color:#1E3A8A;">{com_fria:,} comensales | {kg_fria:,.1f} kg</div>'
             f'<div style="font-size:0.85rem; color:#1E3A8A; margin-top:8px;">'
             f'<b>Pedido genero:</b> 4 dias antes (&lt;12:00h) &rarr; <b>Recepcion:</b> 3 dias antes<br>'
             f'<b>Cocinado y Envasado:</b> 2 dias antes (Abatimiento) &rarr; <b>Reparto:</b> Dia previo &rarr; <b>Consumo:</b> Dia X'
             f'</div></div>'.replace(",", "."),
             unsafe_allow_html=True
         )
-
     hojas_excel = {
         "Resumen_Completo": df_res,
         "Linea_Caliente": df_cal,
