@@ -8,7 +8,7 @@ from datos import cargar_maestros, generar_necesidades_compra_df
 from utilidades import exportar_excel_bytes
 from finanzas import render_pedidos, render_compras, render_inventario, render_escandallos, render_costes, render_cuenta_explotacion
 from operaciones import render_planificacion_mensual, render_dietas_especificas, render_recetas_y_ranking, render_etiquetas_in_situ, render_produccion_completa
-from vistas import render_calidad_appcc, render_albaranes
+from vistas import render_calidad_appcc, render_albaranes, render_mantenimiento_equipos, render_proveedores
 from nube import guardar_hoja_nube, leer_hoja_nube
 
 st.set_page_config(page_title="GavaChef Enterprise ERP", layout="wide", initial_sidebar_state="expanded")
@@ -83,7 +83,7 @@ def calcular_produccion(df_centros: pd.DataFrame, df_platos: pd.DataFrame, fecha
 with st.sidebar:
     st.markdown(
         '<div class="brand-box"><p class="brand-title">GAVACHEF ERP</p>'
-        '<p class="brand-sub">Unidad Central Gava - v7.3</p></div>',
+        '<p class="brand-sub">Unidad Central Gava - v7.5</p></div>',
         unsafe_allow_html=True
     )
     modulo = option_menu(
@@ -99,16 +99,18 @@ with st.sidebar:
             "Pedidos",
             "Compras",
             "Albaranes",
+            "Proveedores",
             "Inventario",
             "Costes",
             "Cuenta de Explotacion",
             "Calidad y APPCC",
+            "Mantenimiento Equipos",
             "Centros y Rutas"
         ],
         icons=[
             "speedometer2", "fire", "calendar-month", "heart-pulse", "journal-text",
-            "calculator", "upc-scan", "clipboard-check", "cart3", "receipt", "box-seam",
-            "graph-up-arrow", "pie-chart", "shield-check", "building"
+            "calculator", "upc-scan", "clipboard-check", "cart3", "receipt", "truck",
+            "box-seam", "graph-up-arrow", "pie-chart", "shield-check", "tools", "building"
         ],
         default_index=0
     )
@@ -192,6 +194,8 @@ elif modulo == "Compras":
     render_compras(df_res, df_p)
 elif modulo == "Albaranes":
     render_albaranes(df_res, df_p)
+elif modulo == "Proveedores":
+    render_proveedores()
 elif modulo == "Inventario":
     render_inventario()
 elif modulo == "Costes":
@@ -200,6 +204,8 @@ elif modulo == "Cuenta de Explotacion":
     render_cuenta_explotacion()
 elif modulo == "Calidad y APPCC":
     render_calidad_appcc(df_res, df_p)
+elif modulo == "Mantenimiento Equipos":
+    render_mantenimiento_equipos()
 elif modulo == "Centros y Rutas":
     st.info("Edita las celdas y pulsa 'Guardar Centros en Google Sheets' para sincronizar en la nube.")
     df_editado = st.data_editor(st.session_state["df_centros"], use_container_width=True, hide_index=True, num_rows="dynamic")
@@ -217,3 +223,4 @@ elif modulo == "Centros y Rutas":
             file_name="centros.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         )
+
