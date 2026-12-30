@@ -148,7 +148,16 @@ def render_mantenimiento_equipos():
 
 def render_calidad_appcc(df_res: pd.DataFrame, df_p: pd.DataFrame = None):
     st.markdown("### Control Sanitario, Trazabilidad y Registros APPCC")
-    t1, t2, t3, t4, t5, t6, t7 = st.tabs(["Trazabilidad", "Camaras", "Agua Potable", "Limpieza y Productos", "Plagas (DDD)", "Aceites", "Historico"])
+    t1, t2, t3, t4, t5, t6, t7, t8 = st.tabs([
+        "Trazabilidad",
+        "Camaras",
+        "Agua Potable",
+        "Limpieza y Productos",
+        "Plagas (DDD)",
+        "Mantenimiento Equipos",
+        "Aceites",
+        "Historico"
+    ])
     with t1:
         _bloque_escaner_y_historico_albaranes(df_res, df_p)
         st.dataframe(df_res[["Lote", "Cod_Plato", "Plato", "Centro", "Ruta", "Linea", "Total_Kg"]], use_container_width=True, hide_index=True)
@@ -175,7 +184,6 @@ def render_calidad_appcc(df_res: pd.DataFrame, df_p: pd.DataFrame = None):
             if guardar_hoja_nube("APPCC_Agua_Semanal_pH", df_ase):
                 registrar_historico_appcc("Agua Semanal pH", df_ase)
                 st.success("pH semanal guardado.")
-
     with t4:
         st.markdown("#### 1. Checklist Diario Limpieza por Partidas")
         zonas = ["Almacen Seco", "Congeladores", "Camara Verduras", "Camara Carnes", "Cuarto Frio", "Cocina Caliente", "Envasado"]
@@ -191,7 +199,6 @@ def render_calidad_appcc(df_res: pd.DataFrame, df_p: pd.DataFrame = None):
             if guardar_hoja_nube("APPCC_Productos_Limpieza", df_ple):
                 registrar_historico_appcc("Productos Limpieza", df_ple)
                 st.success("Productos guardados.")
-
     with t5:
         st.markdown("#### Control de Plagas (DDD - Desratizacion y Desinsectacion)")
         df_pg = leer_hoja_nube("APPCC_Control_Plagas", pd.DataFrame([{"Punto": "TR-01 Muelle Recepcion", "Dispositivo": "Portacebos Roedores", "Empresa_ROESB": "ROESB 0412-CAT", "Fecha_Rev": datetime.now().strftime("%d/%m/%Y"), "Actividad": "Sin actividad", "Accion": "Ninguna"}, {"Punto": "IN-01 Cocina Caliente", "Dispositivo": "Insectocaptor UV", "Empresa_ROESB": "ROESB 0412-CAT", "Fecha_Rev": datetime.now().strftime("%d/%m/%Y"), "Actividad": "Sin actividad", "Accion": "Lamina limpia"}]))
@@ -200,14 +207,14 @@ def render_calidad_appcc(df_res: pd.DataFrame, df_p: pd.DataFrame = None):
             if guardar_hoja_nube("APPCC_Control_Plagas", df_pge):
                 registrar_historico_appcc("Control Plagas DDD", df_pge)
                 st.success("Control plagas guardado.")
-
     with t6:
+        render_mantenimiento_equipos()
+    with t7:
         df_ae = st.data_editor(leer_hoja_nube("APPCC_Aceites", pd.DataFrame([{"Freidora": "01 Linea Caliente", "TPM_%": 14.0, "Estado": "Apto"}, {"Freidora": "02 Linea Fria", "TPM_%": 22.0, "Estado": "Vigilar"}])), use_container_width=True, hide_index=True)
         if st.button("Guardar Aceites + Sellar", type="primary"):
             if guardar_hoja_nube("APPCC_Aceites", df_ae):
                 registrar_historico_appcc("Aceites TPM", df_ae)
                 st.success("Aceites guardados.")
-
-    with t7:
+    with t8:
         df_hist = leer_hoja_nube("APPCC_Historico", pd.DataFrame())
         st.dataframe(df_hist.iloc[::-1] if not df_hist.empty else pd.DataFrame(), use_container_width=True, hide_index=True)
