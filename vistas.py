@@ -80,55 +80,16 @@ def _bloque_escaner_y_historico_albaranes(df_res: pd.DataFrame, df_p: pd.DataFra
             if not df_det.empty:
                 st.session_state["albaran_escaneado"] = df_det
 
-        if "albaran_escaneado" in st.session_state and not st.session_state["albaran_escaneado"].empty:
-        df_esc_edit = st.data_editor(st.session_state["albaran_escaneado"], use_container_width=True, hide_index=True)
-        if st.button("Confirmar y Guardar Albaran en Google Sheets", type="primary"):
-            df_hist = leer_hoja_nube("APPCC_Albaranes", pd.DataFrame())
-            df_unido = pd.concat([df_hist, df_esc_edit], ignore_index=True) if not df_hist.empty else df_esc_edit
-            if guardar_hoja_nube("APPCC_Albaranes", df_unido):
-                from datos import actualizar_stock_inventario
-                n_act = actualizar_stock_inventario(df_esc_edit, "Producto", "Cantidad_Recibida_Kg", operacion="sumar")
-                del st.session_state["albaran_escaneado"]
-                st.success(f"Albaran guardado y stock sumado en {n_act} productos del Inventario.")
-
-    st.markdown("---")
-
-    st.markdown("#### 2. Historico de Albaranes y Buscador de Lotes")
-    df_alb = leer_hoja_nube("APPCC_Albaranes", pd.DataFrame())
-    busq = st.text_input("Buscar por Lote, Producto o Albaran:", "")
-    df_show = df_alb[df_alb.apply(lambda r: busq.lower() in str(r.values).lower(), axis=1)] if (busq and not df_alb.empty) else df_alb
-    df_alb_edit = st.data_editor(df_show, use_container_width=True, hide_index=True, num_rows="dynamic" if not busq else "fixed")
-    if not busq and st.button("Guardar Cambios en Albaranes"):
-        if guardar_hoja_nube("APPCC_Albaranes", df_alb_edit):
-            st.success("Albaranes actualizados.")
-
-def render_albaranes(df_res: pd.DataFrame, df_p: pd.DataFrame = None):
-    st.markdown("### Recepcion de Mercancias y Escaner de Albaranes")
-    _bloque_escaner_y_historico_albaranes(df_res, df_p)
-
-def _bloque_escaner_y_historico_albaranes(df_res: pd.DataFrame, df_p: pd.DataFrame = None):
-    st.markdown("#### 1. Escaner Inteligente de Albaranes y Cotejo contra Pedidos")
-    foto_alb = st.file_uploader("Sube foto o PDF del albaran:", type=["jpg", "jpeg", "png", "pdf"])
-    if foto_alb is not None and st.button("Analizar Albaran y Cotejar", type="primary"):
-        with st.spinner("Leyendo albaran..."):
-            df_compra_ref = pd.DataFrame()
-            if df_p is not None:
-                from datos import generar_necesidades_compra_df
-                df_compra_ref = generar_necesidades_compra_df(df_res, df_p)
-            df_det = _analizar_albaran_ia(foto_alb.getvalue(), foto_alb.type, df_compra_ref)
-            if not df_det.empty:
-                st.session_state["albaran_escaneado"] = df_det
-
-    if "albaran_escaneado" in st.session_state and not st.session_state["albaran_escaneado"].empty:
-        df_esc_edit = st.data_editor(st.session_state["albaran_escaneado"], use_container_width=True, hide_index=True)
-        if st.button("Confirmar y Guardar Albaran en Google Sheets", type="primary"):
-            df_hist = leer_hoja_nube("APPCC_Albaranes", pd.DataFrame())
-            df_unido = pd.concat([df_hist, df_esc_edit], ignore_index=True) if not df_hist.empty else df_esc_edit
-            if guardar_hoja_nube("APPCC_Albaranes", df_unido):
-                from datos import actualizar_stock_inventario
-                n_act = actualizar_stock_inventario(df_esc_edit, "Producto", "Cantidad_Recibida_Kg", operacion="sumar")
-                del st.session_state["albaran_escaneado"]
-                st.success(f"Albaran guardado y stock sumado en {n_act} productos del Inventario.")
+    alb_ok = "albaran_escaneado" in st.session_state and not st.session_state["albaran_escaneado"].empty
+    df_esc_edit = st.data_editor(st.session_state["albaran_escaneado"], use_container_width=True, hide_index=True) if alb_ok else pd.DataFrame()
+    if alb_ok and st.button("Confirmar y Guardar Albaran en Google Sheets", type="primary"):
+        df_hist = leer_hoja_nube("APPCC_Albaranes", pd.DataFrame())
+        df_unido = pd.concat([df_hist, df_esc_edit], ignore_index=True) if not df_hist.empty else df_esc_edit
+        if guardar_hoja_nube("APPCC_Albaranes", df_unido):
+            from datos import actualizar_stock_inventario
+            n_act = actualizar_stock_inventario(df_esc_edit, "Producto", "Cantidad_Recibida_Kg", operacion="sumar")
+            del st.session_state["albaran_escaneado"]
+            st.success(f"Albaran guardado y stock sumado en {n_act} productos del Inventario.")
 
     st.markdown("---")
     st.markdown("#### 2. Historico de Albaranes y Buscador de Lotes")
