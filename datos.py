@@ -136,3 +136,38 @@ def generar_necesidades_compra_df(df_res: pd.DataFrame, df_platos: pd.DataFrame)
     df_out["Kg_A_Comprar_Con_Merma"] = df_out["Kg_A_Comprar_Con_Merma"].round(2)
     df_out["Coste_Estimado_EUR"] = (df_out["Kg_A_Comprar_Con_Merma"] * df_out["Precio_Kg_EUR"]).round(2)
     return df_out.sort_values(["Proveedor", "Ingrediente"])
+
+def actualizar_stock_inventario(df_movs: pd.DataFrame, col_prod: str, col_cant: str, operacion: str = "sumar") -> int:
+    from nube import guardar_hoja_nube
+    if df_movs is None or df_movs.empty:
+        return 0
+    df_inv = inventario_5_secciones_df().copy()
+    modificados = 0
+    for _, r in df_movs.iterrows():
+        prod = str(r.get(col_prod, "")).strip()
+        cant = float(pd.to_numeric(r.get(col_cant, 0), errors="coerce") or 0)
+        if not prod or cant <= 0:
+            continue
+        palabras = [w for w in prod.lower().split() if len(w) > 3]
+        idx_match = -1
+        for i, ri in df_inv.iterrows():
+            p_inv = str(ri["Producto"]).lower()
+            if prod.lower() in p_inv or p_inv in prod.lower() or (palabras and any(w in p_inv for w in palabras)):
+                idx_match = i
+                break
+        if idx_match >= 0:
+            actual = float(pd.to_numeric(df_inv.at[idx_match, "Stock_Actual"], errors="coerce") or 0)
+            nuevo = round(actual + cant, 2) if operacion == "sumar" else round(max(0.0, actual - cant), 2)
+            df_inv.at[idx_match, "Stock_Actual"] = nuevo
+            modificados += 1
+        elif operacion == "sumar":
+            n_low = prod.lower()
+            sec = "Nevera carnes, lacteos y embutidos" if any(x in n_low for x in ["pollo", "ternera", "cerdo", "carne", "pescado", "merluza", "queso", "leche"]) else ("Nevera fruta y verdura" if any(x in n_low for x in ["patata", "tomate", "zanahoria", "verdura", "calabacin", "cebolla", "fruta"]) else "Almacen seco")
+            p_est, _ = _estimar_precio_y_merma(prod)
+            nueva_fila = pd.DataFrame([{"Seccion": sec, "Producto": prod, "Stock_Actual": round(cant, 2), "Unidad": "Kg", "Coste_Unit_EUR": p_est}])
+            df_inv = pd.concat([df_inv, nueva_fila], ignore_index=True)
+            modificados += 1
+    if modificados > 0:
+        df_inv["Valor_Stock_EUR"] = (pd.to_numeric(df_inv["Stock_Actual"], errors="coerce") * pd.to_numeric(df_inv["Coste_Unit_EUR"], errors="coerce")).round(2)
+        guardar_hoja_nube("Inventario", df_inv)
+    return modificados
