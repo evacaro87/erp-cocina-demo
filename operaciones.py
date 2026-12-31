@@ -168,6 +168,14 @@ def render_dietas_especificas(df_c, platos_list):
                 st.success("Dietas guardadas correctamente en Google Sheets.")
 
 def render_recetas_y_ranking(df_p):
+        if df_p is not None and st.button("Confirmar Produccion y Descontar Materia Prima del Inventario"):
+        from datos import generar_necesidades_compra_df, actualizar_stock_inventario
+        from nube import registrar_historico_appcc
+        df_consumo = generar_necesidades_compra_df(df_res, df_p)
+        n_rest = actualizar_stock_inventario(df_consumo, "Ingrediente", "Kg_Netos", operacion="restar")
+        registrar_historico_appcc("Consumo Stock Produccion", df_consumo[["Ingrediente", "Kg_Netos"]] if not df_consumo.empty else pd.DataFrame())
+        st.success(f"Produccion confirmada: se han descontado {n_rest} ingredientes del Inventario y sellado en el historico.")
+
     t1, t2 = st.tabs(["Consultar Ficha Tecnica", "Editar / Anadir Recetas en Google Sheets"])
     with t1:
         platos = df_p["ee_plato"].tolist()
