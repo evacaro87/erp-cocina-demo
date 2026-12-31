@@ -82,12 +82,14 @@ def _bloque_escaner_y_historico_albaranes(df_res: pd.DataFrame, df_p: pd.DataFra
 
     if "albaran_escaneado" in st.session_state and not st.session_state["albaran_escaneado"].empty:
         df_esc_edit = st.data_editor(st.session_state["albaran_escaneado"], use_container_width=True, hide_index=True)
-        if st.button("Confirmar y Guardar Albaran en Google Sheets", type="primary"):
+               if st.button("Confirmar y Guardar Albaran en Google Sheets", type="primary"):
             df_hist = leer_hoja_nube("APPCC_Albaranes", pd.DataFrame())
             df_unido = pd.concat([df_hist, df_esc_edit], ignore_index=True) if not df_hist.empty else df_esc_edit
             if guardar_hoja_nube("APPCC_Albaranes", df_unido):
+                from datos import actualizar_stock_inventario
+                n_act = actualizar_stock_inventario(df_esc_edit, "Producto", "Cantidad_Recibida_Kg", operacion="sumar")
                 del st.session_state["albaran_escaneado"]
-                st.success("Albaran guardado correctamente.")
+                st.success(f"Albaran guardado y stock sumado automaticamente en {n_act} productos del Inventario.")
 
     st.markdown("---")
     st.markdown("#### 2. Historico de Albaranes y Buscador de Lotes")
