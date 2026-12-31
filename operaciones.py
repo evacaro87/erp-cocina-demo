@@ -7,7 +7,7 @@ from estilos import dibujar_barqueta_visual
 from utilidades import exportar_excel_bytes
 from nube import leer_hoja_nube, guardar_hoja_nube
 
-def render_produccion_completa(df_res: pd.DataFrame, fechas_sel: list):
+def render_produccion_completa(df_res: pd.DataFrame, fechas_sel: list, df_p: pd.DataFrame = None):
     st.markdown("### Planificacion Integral de Produccion y Flujo Logistico")
     
     df_cal = df_res[df_res["Linea"] == "CALIENTE"].copy()
