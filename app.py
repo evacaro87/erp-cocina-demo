@@ -175,7 +175,7 @@ if modulo == "Dashboard":
             st.info("Aun no hay albaranes registrados en la nube.")
 
 elif modulo == "Produccion":
-    render_produccion_completa(df_res, sorted(fechas_sel))
+    render_produccion_completa(df_res, sorted(fechas_sel), df_p)
 elif modulo == "Planificacion Mensual Menus":
     render_planificacion_mensual(platos_list)
 elif modulo == "Dietas Especificas":
